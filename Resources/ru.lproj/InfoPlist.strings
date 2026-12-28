@@ -1,0 +1,3 @@
+"NSPasteboardUsageDescription" = "Показывать последние копии в локальной истории острова.";
+"NSAudioCaptureUsageDescription" = "Показывать частоты звука Яндекс Музыки без записи аудио на диск.";
+"NSBluetoothAlwaysUsageDescription" = "Показывать подключение AirPods и доступный заряд.";

@@ -1,0 +1,3 @@
+"NSPasteboardUsageDescription" = "Show recent copies in the island's local history.";
+"NSAudioCaptureUsageDescription" = "Show Yandex Music audio frequencies without recording audio to disk.";
+"NSBluetoothAlwaysUsageDescription" = "Show AirPods connection and available battery levels.";
