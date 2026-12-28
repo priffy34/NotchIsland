@@ -199,7 +199,12 @@ import Combine
     r.ingest(b);settle(0.08)
     precondition(r.song.revision==2 && r.song.palette==cool && r.song.image===blue)
     var corrected=b;corrected.artist="B, гостевой артист";corrected.album="Deluxe";corrected.title=" BETA "
-    r.ingest(corrected);r.ingest(a);settle(0.12);r.ingest(b);settle(0.34)
+    r.ingest(corrected);r.ingest(a)
+    // An echo is held for 145 ms. Inject the correction well inside that
+    // window even on a busy runner. Still wait past the original deadline.
+    settle(0.025)
+    precondition(r.song.revision==2, "stale track was published before correction")
+    r.ingest(b);settle(0.34)
     precondition(r.song.revision==2 && r.song.title=="Beta")
     var early=b;early.image=red;early.palette=warm
     r.ingest(early);settle(0.07);precondition(r.song.image===blue)
