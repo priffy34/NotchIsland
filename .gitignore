@@ -5,3 +5,5 @@
 .build/
 DerivedData/
 *.xcuserstate
+
+/dist/

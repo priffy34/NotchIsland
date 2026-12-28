@@ -4,10 +4,33 @@ import CoreGraphics
 // Downsample once per cover and score hues by chroma and coverage.
 struct Palette:Equatable {
     let hue:Double, saturation:Double
+    var secondaryHue:Double?=nil
+    var secondaryTint:Color {
+        Color(hue:secondaryHue ?? hue,saturation:min(0.89,saturation*1.35),brightness:saturation<0.13 ? 0.3:0.69)
+    }
     static let neutral=Palette(hue:0.59,saturation:0.08)
     var ink:Color {Color(nsColor:ns)}
-    var ns:NSColor {NSColor(calibratedHue:hue,saturation:saturation,brightness:1,alpha:1).usingColorSpace(.sRGB) ?? .white}
-    var tint:Color {Color(hue:hue,saturation:min(0.94,saturation*1.52),brightness:saturation<0.13 ? 0.53:0.84)}
+    private var raw:NSColor {NSColor(calibratedHue:hue,saturation:saturation,brightness:1,alpha:1).usingColorSpace(.sRGB) ?? .white}
+    static func luminance(_ color:NSColor)->Double {
+        let c=color.usingColorSpace(.sRGB) ?? .white
+        func linear(_ v:Double)->Double {v<=0.04045 ? v/12.92:pow((v+0.055)/1.055,2.4)}
+        return 0.2126*linear(c.redComponent)+0.7152*linear(c.greenComponent)+0.0722*linear(c.blueComponent)
+    }
+    static func contrast(_ foreground:NSColor,against background:NSColor)->Double {
+        let a=luminance(foreground),b=luminance(background)
+        return (max(a,b)+0.05)/(min(a,b)+0.05)
+    }
+    // Preserve the cover hue but lift dark/saturated accents on the dark panel.
+    var ns:NSColor {
+        let background=NSColor(srgbRed:0.16,green:0.16,blue:0.16,alpha:1)
+        let base=raw
+        for i in 0...20 {
+            let color=base.blended(withFraction:Double(i)/20,of:.white) ?? .white
+            if Self.contrast(color,against:background)>=4.5{return color.usingColorSpace(.sRGB) ?? .white}
+        }
+        return .white
+    }
+    var tint:Color {Color(hue:hue,saturation:min(0.82,saturation*1.38),brightness:saturation<0.13 ? 0.50:0.77)}
     static func sample(_ image:CGImage)->Palette {
         let side=32
         var px=[UInt8](repeating:0,count:side*side*4)
@@ -35,10 +58,15 @@ struct Palette:Equatable {
         let h=Double(i)/24
         var s=min(0.67,max(0.29,sats[i]/bins[i]*0.79))
         while s>0.20 {
-            let c=Palette(hue:h,saturation:s).ns
+            let c=Palette(hue:h,saturation:s).raw
             if c.redComponent*0.2126+c.greenComponent*0.7152+c.blueComponent*0.0722 >= 0.72 {break}
             s-=0.035
         }
-        return Palette(hue:h,saturation:s)
+        let candidates=bins.indices.filter { j in
+            let distance=abs(j-i)
+            return min(distance,24-distance)>=4 && bins[j]>bins[i]*0.22
+        }
+        let second=candidates.max{bins[$0]<bins[$1]}.map{(Double($0)+0.5)/24}
+        return Palette(hue:h,saturation:s,secondaryHue:second)
     }
 }

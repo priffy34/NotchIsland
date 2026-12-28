@@ -1,14 +1,41 @@
 import SwiftUI
 import QuartzCore
+import Combine
 
 // Core Animation composites the five bars without a SwiftUI refresh loop.
 final class Bars:NSView {
+    private var subscription:AnyCancellable?
+    private var live=false
+    private var lastLevels:[Float]?
     private var bars=[CALayer]()
     private var previous:Int = -1
     private var lastColor:Palette?
     override init(frame:NSRect) {
         super.init(frame:frame)
         wantsLayer=true
+        subscription=Spectrum.shared.values.sink{[weak self] levels in
+            guard let self else{return}
+            guard let levels else{
+                if self.live,let c=self.lastColor {
+                    self.live=false
+                    let playing=self.previous==2
+                    self.previous = -1;self.update(playing,false,c)
+                }
+                return
+            }
+            guard self.previous==2,levels.count==self.bars.count else{return}
+            let past=self.lastLevels
+            if self.live,let past,zip(past,levels).allSatisfy({abs($0.0-$0.1)<0.02}) {return}
+            CATransaction.begin();CATransaction.setAnimationDuration(0.065)
+            var painted=past ?? levels
+            for (i,b) in self.bars.enumerated(){
+                if !self.live {b.removeAllAnimations()}
+                if !self.live || past==nil || abs(painted[i]-levels[i])>=0.02 {
+                    b.transform=CATransform3DMakeScale(1,CGFloat(levels[i]),1);painted[i]=levels[i]
+                }
+            }
+            self.live=true;self.lastLevels=painted;CATransaction.commit()
+        }
         for i in 0..<5 {
             let bar=CALayer()
             bar.bounds=CGRect(x:0,y:0,width:2.5,height:18)
@@ -21,7 +48,7 @@ final class Bars:NSView {
     func update(_ playing:Bool,_ reduced:Bool,_ color:Palette) {
         let state=playing ? (reduced ? 1:2):0
         guard previous != state || color != lastColor else {return}
-        lastColor=color
+        live=false;lastLevels=nil;lastColor=color
         previous=state
         CATransaction.begin();CATransaction.setDisableActions(true)
         for (i,bar) in bars.enumerated() {

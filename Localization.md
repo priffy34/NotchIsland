@@ -1,0 +1,7 @@
+# Interface localization
+
+The packaged application contains Russian and English product-owned UI and permission prompts. macOS selects the preferred available language; English is the development/fallback language. Change an app's preferred language using macOS System Settings → General → Language & Region → Applications (then relaunch).
+
+Russian keys remain stable and Russian UI retains its original wording. Do not translate persisted enum values or the status tokens used for media/AX/diagnostics/Codex/order parsing. Translate generated labels only at presentation boundaries. Track titles, artists, lyrics, file names, clipboard text, and Live Activity content remain as supplied by the source. Order text from notifications/Shortcuts and hardware-native descriptions may also remain in their original language. Some generated details and OS-provided dialogs can use the system/source language.
+
+To extend the interface, add a Russian source key and the corresponding English translation to both `Resources/*.lproj/Localizable.strings`. Use `L10n.t` for product strings and `L10n.format` with matching placeholders for variable values. The build script copies both localization bundles. Run `./Tests/localization.sh` to validate table parity and placeholder types, followed by the normal build and regressions. Visual QA in both languages on a real MacBook is still required: text widths, accessibility and system behavior cannot be validated by dictionary tests alone.

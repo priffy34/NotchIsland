@@ -2,23 +2,18 @@
 #import "adapter/globals.h"
 #import "adapter/now_playing.h"
 #import "utility/helpers.h"
+#import "BridgePacket.h"
 static id path;
 static int clientPID;
-static NSDictionary *previous;
+static BridgePacket *encoder;
 static dispatch_queue_t mainQ;
 static int generation;
 static BOOL queued;
 static void publish(NSDictionary *data){
-    if ([previous isEqual:data]) return;
-    NSMutableDictionary *out=[data mutableCopy];
-    if(data[@"artworkData"] && [previous[@"artworkData"] isEqual:data[@"artworkData"]]){
-        [out removeObjectForKey:@"artworkData"];out[@"sameArt"]=@YES;
+    @autoreleasepool {
+        NSData *encoded=[encoder encode:data];
+        if(encoded){fwrite(encoded.bytes,1,encoded.length,stdout);putchar('\n');fflush(stdout);}
     }
-    previous=data;
-    if([out[@"artworkData"] isKindOfClass:NSData.class])out[@"artworkData"]=[out[@"artworkData"] base64EncodedStringWithOptions:0];
-    if(![NSJSONSerialization isValidJSONObject:out])return;
-    NSData *encoded=[NSJSONSerialization dataWithJSONObject:out options:0 error:nil];
-    if(encoded){fwrite(encoded.bytes,1,encoded.length,stdout);putchar('\n');fflush(stdout);}
 }
 static void refresh(void){
     int g=++generation;
@@ -49,17 +44,36 @@ static void refresh(void){
 static void schedule(void){
     if(queued)return;
     queued=YES;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,48*NSEC_PER_MSEC),mainQ,^{queued=NO;refresh();});
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,16*NSEC_PER_MSEC),mainQ,^{queued=NO;refresh();});
 }
-static void command(NSString *line){
+// Do not broadcast when another application owns system transport. Route
+// only player controls back to the Yandex-specific accessibility client.
+static void localControl(int code){
+    if(code==2||code==4||code==5){printf("{\"localControl\":%d}\n",code);}
+    else puts("{\"unavailable\":true}");
+    fflush(stdout);
+}
+static void command(NSString *line, int retries){
     if([line isEqual:@"refresh"]){schedule();return;}
-    if(!path)return;
+    if(!path){
+        // A skip can briefly tear down Yandex's player path.
+        if(retries>0){
+            schedule();
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,45*NSEC_PER_MSEC),mainQ,^{command(line,retries-1);});
+        }else{localControl(line.intValue);}
+        return;
+    }
     int code=line.intValue;
     if(code!=0&&code!=1&&code!=2&&code!=4&&code!=5&&code!=24)return;
     int target=clientPID;
     g_mediaRemote.getNowPlayingApplicationPID(mainQ,^(int pid){
+        if((pid<=0 || clientPID==0) && retries>0){
+            schedule();
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,45*NSEC_PER_MSEC),mainQ,^{command(line,retries-1);});
+            return;
+        }
         if(pid<=0||pid!=target||pid!=clientPID){
-            puts("{\"unavailable\":true}");fflush(stdout);return;
+            localControl(code);return;
         }
         if(code==24){
             if(![line hasPrefix:@"24 "])return;
@@ -70,7 +84,7 @@ static void command(NSString *line){
     });
 }
 void island_main(void){
-    mainQ=dispatch_get_main_queue();
+    mainQ=dispatch_get_main_queue();encoder=[BridgePacket new];
     MediaRemote *mr=g_mediaRemote;
     if(!mr.nowPlayingClientGetProcessIdentifier||!mr.getNowPlayingClients||!mr.nowPlayingClientGetBundleIdentifier||!mr.nowPlayingPlayerPathCreate||!mr.getLocalOrigin||!mr.getNowPlayingInfoForPlayer||!mr.getPlaybackStateForPlayer)exit(2);
     for(NSString *name in @[kMRMediaRemoteNowPlayingInfoDidChangeNotification,kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification]){
@@ -82,7 +96,7 @@ void island_main(void){
         while(fgets(line,sizeof(line),stdin)){
             @autoreleasepool{
                 NSString *msg=[@(line) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-                dispatch_async(mainQ,^{command(msg);});
+                dispatch_async(mainQ,^{command(msg,5);});
             }
         }
         exit(0);

@@ -3,7 +3,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 final class FloatingPanel:NSPanel {
-    override var canBecomeKey:Bool {false}
+    override var canBecomeKey:Bool {true}
     override var canBecomeMain:Bool {false}
     override func constrainFrameRect(_ frameRect:NSRect,to screen:NSScreen?)->NSRect {frameRect}
 }
@@ -18,12 +18,12 @@ final class Surface:NSView {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect:.zero,options:[.mouseEnteredAndExited,.activeAlways,.inVisibleRect,.enabledDuringMouseDrag],owner:self,userInfo:nil))
     }
-    override func mouseEntered(with event:NSEvent){owner?.enter()}
-    override func mouseExited(with event:NSEvent){owner?.leave()}
+    override func mouseEntered(with event:NSEvent){owner?.evaluate()}
+    override func mouseExited(with event:NSEvent){owner?.evaluate()}
     override func draggingEntered(_ sender:NSDraggingInfo)->NSDragOperation {
-        guard let owner,!owner.exporting,sender.draggingPasteboard.availableType(from:[.fileURL]) != nil else {return []}
+        guard let owner,owner.options[.shelf],!owner.exporting,sender.draggingPasteboard.availableType(from:[.fileURL]) != nil else {return []}
         guard owner.expanded || owner.overCamera(owner.panel.convertPoint(toScreen:sender.draggingLocation)) else {return []}
-        owner.dragging=true;owner.open(.shelf);return .copy
+        owner.dragging=true;owner.open(.shelf,via:.drag);return .copy
     }
     override func draggingUpdated(_ sender:NSDraggingInfo)->NSDragOperation {
         if owner?.dragging == true {return .copy}
@@ -35,11 +35,33 @@ final class Surface:NSView {
         guard let owner,!owner.exporting else {return false}
         defer {owner.dragging=false;owner.autoClose()}
         guard owner.store.receive(sender.draggingPasteboard) else {return false}
-        owner.open(.shelf);return true
+        owner.open(.shelf,via:.drag);return true
+    }
+}
+// Movement is handled by NSEvent monitors. A slower watchdog is sufficient
+// far from the hotspot, but preserves the fast fallback if monitoring fails.
+enum EdgePolling {
+    static func interval(global:Bool,near:Bool,expanded:Bool)->TimeInterval {
+        !global ? 0.12 : (near || expanded ? 0.45:1.75)
     }
 }
 final class Island:ObservableObject {
+    @Published var options=Options.saved() {didSet {preferencesChanged(oldValue)}}
+    @Published var activities=[Badge]()
+    @Published var liveSnapshot=LiveActivities.Snapshot()
+    @Published var selectedActivity:String?
+    @Published var hud:Badge? {
+        didSet {if (oldValue == nil) != (hud == nil) {services.syncAudioIfNeeded()}}
+    }
+    @Published var concealed=false
+    @Published private(set) var displaySleeping=false
+    var fadeHUD:DispatchWorkItem?,hoverWork:DispatchWorkItem?
+    lazy var services=Services(self)
     let music=Music(), store=Storage()
+    let pacer=MotionPacer()
+    let shortcuts=Shortcuts()
+    var viewer:Viewer?,focusSearch=false
+    @Published var searchRequest=0
     let panel=FloatingPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     let surface=Surface()
     var host:NSHostingView<Root>!
@@ -54,6 +76,13 @@ final class Island:ObservableObject {
         else {preferredSize=size}
     }
     @Published var section=Section.music
+    @Published var queueOpen=false {
+        didSet {
+            guard oldValue != queueOpen else{return}
+            if queueOpen {pending?.cancel();pending=nil}
+            else {autoClose()}
+        }
+    }
     @Published var lyrics=false
     @Published var pinned=false
     @Published var dragging=false
@@ -61,26 +90,78 @@ final class Island:ObservableObject {
     @Published var notch:CGFloat=185
     @Published var top:CGFloat=32
     @Published var hover = !UserDefaults.standard.bool(forKey:"clickOnly")
-    @Published var reduced=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    @Published var reduced=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        didSet {if oldValue != reduced {services.syncAudioIfNeeded()}}
+    }
     var exporting=false,choosing=false,ignoreEnter=false
+    private(set) var scrubbing=false
+    func beginScrub(){
+        scrubbing=true;pending?.cancel();pending=nil;routeMouse(pointer())
+    }
+    func finishScrub(_ position:Double?,revision:Int){
+        guard scrubbing else{return}
+        if expanded,section == .music,let position {music.seekAbsolute(position,revision:revision)}
+        endScrub()
+    }
+    func endScrub(){
+        scrubbing=false;routeMouse(pointer());autoClose()
+    }
     var screen:NSScreen?
     var pending:DispatchWorkItem?,resize:DispatchWorkItem?,dismiss:DispatchWorkItem?
     private var edgeCheck:Timer?
+    private var edgeInterval:TimeInterval=0
+    private var monitorsInstalled=false
     private var globalMonitor:Any?,localMonitor:Any?,scrollMonitor:Any?
     private var swipeX:CGFloat=0,swipeY:CGFloat=0,lastScroll=0.0,fired=false
     var fullWidth:CGFloat {preferredSize.width(for:notch)}
-    var width:CGFloat {expanded ? fullWidth : notch+77}
+    // A parked shell starts at the physical safe area. The drawing path
+    // budgets the corner insets separately from the mouse target.
+    var cameraHeight:CGFloat {screen?.safeAreaInsets.top ?? 0}
+    var parked:Bool {
+        !expanded && (concealed || (!music.showsCompactPlayer && hud==nil && compactActivity==nil))
+    }
+    var width:CGFloat {
+        if expanded {return fullWidth}
+        return compactWidth
+    }
+    var compactWidth:CGFloat {
+        if parked {return notch}
+        if let hud {return hud.id=="level" ? notch+108:max(326,notch+110)}
+        if compactActivity?.isLive==true {return notch+138}
+        return notch+(compactActivity != nil && !music.showsCompactPlayer ? 110:77)
+    }
     var bodyHeight:CGFloat {section == .music ? (lyrics ? 280:132) : 181}
-    var height:CGFloat {expanded ? top + ceil(bodyHeight*zoom) : top+1}
+    var unfoldedHeight:CGFloat {ceil(bodyHeight*zoom)+extra}
+    var height:CGFloat {
+        if expanded {return top+unfoldedHeight}
+        if parked {return cameraHeight}
+        return top+(hud == nil ? 1:(hud?.id=="level" ? 15:38))
+    }
+    @Published var adjustingVolume=false {
+        didSet {if oldValue != adjustingVolume {services.syncAudioIfNeeded()}}
+    }
+    var opening=Opening.hover
     var motion:Animation {
-        reduced ? .easeOut(duration:0.12) : .timingCurve(0.22,0.72,0.22,1,duration:Motion.duration)
+        reduced ? .easeOut(duration:0.12) : .spring(duration:options.duration*opening.factor,bounce:opening == .drag ? 0:options.bounce)
     }
-    private var closingMotion:Animation {
-        reduced ? .easeOut(duration:0.12) : .timingCurve(0.64,0,0.34,1,duration:Motion.duration)
+    var closingMotion:Animation {
+        reduced ? .easeOut(duration:0.12) : .spring(duration:options.duration,bounce:0)
     }
-    private var openTime=0.0
+    private let pointer:()->NSPoint
+    var pressedButtons:()->Int = {NSEvent.pressedMouseButtons}
+    init(pointer:@escaping ()->NSPoint = {NSEvent.mouseLocation}) {
+        self.pointer=pointer
+        music.onTransition={ [weak self] run,direction in
+            guard let self,!self.displaySleeping,self.screen != nil,
+                  self.expanded ? self.section == .music : (self.music.showsCompactPlayer && !self.concealed && self.hud==nil) else{return}
+            self.pacer.begin(run,on:self.screen,options:self.options,direction:direction,reduced:self.reduced)
+        }
+    }
+    func animateDisplay(_ seconds:Double){
+        if !reduced && !displaySleeping {pacer.request(screen,duration:seconds)}
+    }
     func setup(){
-        panel.isOpaque=false;panel.backgroundColor = .clear;panel.hasShadow=false;panel.hidesOnDeactivate=false
+        panel.becomesKeyOnlyIfNeeded=true;panel.isOpaque=false;panel.backgroundColor = .clear;panel.hasShadow=false;panel.hidesOnDeactivate=false
         panel.level=NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.mainMenuWindow))+3)
         panel.collectionBehavior=[.canJoinAllSpaces,.stationary,.fullScreenAuxiliary,.ignoresCycle]
         panel.isReleasedWhenClosed=false;panel.acceptsMouseMovedEvents=true;panel.animationBehavior = .none
@@ -89,23 +170,29 @@ final class Island:ObservableObject {
         host=IslandHost(rootView:Root(island:self,music:music))
         host.sizingOptions=[];host.frame=NSRect(x:0,y:0,width:536,height:500)
         surface.addSubview(host);panel.contentView=surface
-        music.unavailable={ [weak self] in
-            self?.toast("Включите песню в Яндекс Музыке")
-            launchMusic()
-        }
-        display();installMonitors();store.monitor();music.start()
+        music.unavailable={ [weak self] message in self?.toast(L10n.t(message)) }
+        if !tabs.contains(section) {section=tabs.first ?? .music}
+        display();installMonitors();shortcuts.install(self)
+        if options[.clipboard] {store.monitor()}
+        if options[.music] {music.start()}
+        services.start()
     }
     func display(){
+        guard !displaySleeping else{return}
         guard let builtIn=NSScreen.screens.first(where:{s in
             guard let id=s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {return false}
             return CGDisplayIsBuiltin(id.uint32Value) != 0
-        }) else {screen=nil;panel.orderOut(nil);return}
+        }) else {if expanded {close()};shortcuts.enableEscape(false);pacer.stop();screen=nil;updateEdgeCheck(pointer());panel.orderOut(nil);services.syncAudioIfNeeded();return}
+        if let n=builtIn.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,CGDisplayIsAsleep(n.uint32Value) != 0 {sleepDisplay();return}
+        if screen !== builtIn {pacer.stop()}
         screen=builtIn
+        pacer.prepare(builtIn)
         top=max(28,builtIn.safeAreaInsets.top)
         if let left=builtIn.auxiliaryTopLeftArea,let right=builtIn.auxiliaryTopRightArea {notch=right.minX-left.maxX}
         positionPanel()
-        routeMouse(NSEvent.mouseLocation)
+        routeMouse(pointer())
         panel.orderFrontRegardless()
+        updateEdgeCheck(pointer());services.syncAudioIfNeeded();services.fullscreenChanged()
         DispatchQueue.main.async{[weak self] in self?.evaluate()}
     }
     // Keep the host and the backing window at the same origin throughout a
@@ -119,25 +206,29 @@ final class Island:ObservableObject {
         host.frame=NSRect(x:0,y:0,width:536,height:500)
     }
     func routeMouse(_ p:NSPoint) {
-        let active=dragging || exporting || (expanded ? inside(p,margin:0):overCamera(p))
+        shortcuts.enableEscape(expanded && !choosing && (scrubbing || inside(p,margin:0) || panel.isKeyWindow || opening == .shortcut && pinned))
+        let active=dragging || exporting || scrubbing || (expanded ? inside(p,margin:0):overCamera(p))
         if panel.ignoresMouseEvents==active {panel.ignoresMouseEvents = !active}
     }
     func transition(closing:Bool=false,_ changes:()->Void) {
         resize?.cancel()
+        animateDisplay(settle)
         let wasOpen=expanded
-        withAnimation(closing ? closingMotion:motion){changes()}
-        if expanded && !wasOpen {
-            openTime=ProcessInfo.processInfo.systemUptime
-            contentMounted=true
+        let changingTab=expanded && !closing
+        let curve=changingTab && !reduced ? Animation.smooth(duration:options.duration*0.86):motion
+        withAnimation(closing ? closingMotion:curve){
+            if !wasOpen && !closing {contentMounted=true}
+            changes()
         }
-        routeMouse(NSEvent.mouseLocation)
+        routeMouse(pointer())
         let work=DispatchWorkItem{[weak self] in
             guard let self else{return}
             if !self.expanded {self.contentMounted=false;self.lyrics=false}
             self.autoClose()
         }
-        resize=work;DispatchQueue.main.asyncAfter(deadline:.now()+(reduced ? 0.13:Motion.settleTime),execute:work)
+        resize=work;DispatchQueue.main.asyncAfter(deadline:.now()+(reduced ? 0.13:settle),execute:work)
         music.wanted=expanded && section == .music
+        services.syncAudioIfNeeded()
         if expanded && section == .music {music.send("refresh")}
     }
     // Screen coordinates are independent of the animated panel's current frame.
@@ -151,10 +242,10 @@ final class Island:ObservableObject {
         return point.x >= cutout.minX && point.x < cutout.maxX && point.y >= cutout.minY && point.y <= cutout.maxY
     }
     func installMonitors() {
-        let events:NSEvent.EventTypeMask=[.mouseMoved,.leftMouseDragged,.leftMouseUp,.scrollWheel]
+        let events:NSEvent.EventTypeMask=[.mouseMoved,.leftMouseDragged,.leftMouseUp]
         globalMonitor=NSEvent.addGlobalMonitorForEvents(matching:events){[weak self] _ in self?.evaluate()}
         localMonitor=NSEvent.addLocalMonitorForEvents(matching:events){[weak self] event in
-            if event.type != .scrollWheel {self?.evaluate(at:event.window?.convertPoint(toScreen:event.locationInWindow))}
+            self?.evaluate(at:event.window?.convertPoint(toScreen:event.locationInWindow))
             return event
         }
         scrollMonitor=NSEvent.addLocalMonitorForEvents(matching:.scrollWheel){[weak self] event in
@@ -164,38 +255,84 @@ final class Island:ObservableObject {
             }
             self.swipe(event);return event
         }
-        // Some menu-bar and Space transitions suppress enter/exit entirely.
-        // No published properties change on idle ticks, and no display link runs.
-        let safety=Timer(timeInterval:0.18,repeats:true){[weak self] _ in
-            guard let self,self.screen != nil else{return}
-            self.evaluate()
+        monitorsInstalled=true
+        updateEdgeCheck(pointer())
+    }
+    private func updateEdgeCheck(_ point:NSPoint) {
+        guard monitorsInstalled,!displaySleeping,let screen else {
+            edgeCheck?.invalidate();edgeCheck=nil;edgeInterval=0;return
         }
-        safety.tolerance=0.04
+        let target=Self.trigger(screen.frame,notch,top).insetBy(dx:-55,dy:-45)
+        let interval=EdgePolling.interval(global:globalMonitor != nil,near:target.contains(point),expanded:expanded)
+        guard edgeCheck==nil || edgeInterval != interval else{return}
+        edgeCheck?.invalidate();edgeInterval=interval
+        let safety=Timer(timeInterval:interval,repeats:true){[weak self] _ in self?.evaluate()}
+        safety.tolerance=interval>1 ? 0.3:0.04
         RunLoop.main.add(safety,forMode:.common);edgeCheck=safety
     }
+    func sleepDisplay(){
+        guard !displaySleeping else{return}
+        displaySleeping=true
+        edgeCheck?.invalidate();edgeCheck=nil;edgeInterval=0
+        hoverWork?.cancel();hoverWork=nil;pending?.cancel();pending=nil
+        resize?.cancel();resize=nil;dismiss?.cancel();dismiss=nil
+        fadeHUD?.cancel();fadeHUD=nil
+        PasteAction.cancel()
+        expanded=false;contentMounted=false;lyrics=false;pinned=false;queueOpen=false
+        scrubbing=false;focusSearch=false;adjustingVolume=false;notice=nil;hud=nil
+        shortcuts.enableEscape(false);pacer.stop();music.wanted=false;music.suspendDisplay()
+        panel.orderOut(nil)
+        services.suspendVisualWork()
+        store.displaySleeping(true)
+    }
+    func wakeDisplay(){
+        let wasSleeping=displaySleeping
+        displaySleeping=false
+        display()
+        guard !displaySleeping else{return}
+        if wasSleeping {store.displaySleeping(false);music.resumeDisplay()}
+        services.resumeVisualWork()
+    }
     func swipe(_ e:NSEvent) {
-        guard e.window===panel,expanded,section == .music,!choosing,e.hasPreciseScrollingDeltas,
-              e.momentumPhase.isEmpty,!music.song.title.isEmpty else{return}
+        guard e.window===panel,expanded,!queueOpen,!choosing,!scrubbing,e.hasPreciseScrollingDeltas,e.momentumPhase.isEmpty else{return}
+        let footer=hasFooter && e.locationInWindow.y <= 500-height+extra
+        guard footer || (section == .music && !music.song.title.isEmpty) else{return}
         if e.phase.contains(.began) || e.timestamp-lastScroll>0.38 {swipeX=0;swipeY=0;fired=false}
         lastScroll=e.timestamp
         guard !fired else{return}
         swipeX+=e.scrollingDeltaX;swipeY+=abs(e.scrollingDeltaY)
         if swipeY>17 && swipeY>abs(swipeX) {fired=true;return}
         if abs(swipeX)>48 && abs(swipeX)>swipeY*1.6 {
-            fired=true;music.send(swipeX<0 ? "4":"5")
+            fired=true;if footer {if hud==nil {nextCard(swipeX<0 ? 1:-1)};return};music.send(swipeX<0 ? "4":"5")
         }
     }
     func evaluate(at point:NSPoint?=nil) {
-        guard screen != nil,!choosing,!exporting else{return}
-        let p=point ?? NSEvent.mouseLocation
-        routeMouse(p)
+        guard screen != nil,!displaySleeping else{return}
+        let p=point ?? pointer()
+        updateEdgeCheck(p)
+        guard !choosing,!exporting else{return}
         let hot=overCamera(p)
+        // Far-away pointer movement cannot affect a closed, click-through
+        // island; leave menu registration and AppKit properties untouched.
+        if !expanded,!hot,panel.ignoresMouseEvents,hoverWork==nil,!ignoreEnter,!dragging,!scrubbing {return}
+        routeMouse(p)
         if !hot {ignoreEnter=false}
+        if !hot || !hover || pressedButtons() != 0 {
+            hoverWork?.cancel();hoverWork=nil
+        }
         if expanded {
             if inside(p) {pending?.cancel();pending=nil}
             else {autoClose()}
-        } else if hot && hover && !ignoreEnter && NSEvent.pressedMouseButtons==0 {
-            open()
+        } else if hot && hover && !ignoreEnter && self.pressedButtons()==0 {
+            if options.hoverDelay<0.01 {open()}
+            else if hoverWork==nil {
+                let w=DispatchWorkItem{[weak self] in
+                    guard let self else{return}
+                    self.hoverWork=nil
+                    if self.hover && !self.expanded && !self.ignoreEnter && !self.choosing && !self.exporting && self.overCamera(self.pointer()) && self.pressedButtons()==0 {self.open()}
+                }
+                hoverWork=w;DispatchQueue.main.asyncAfter(deadline:.now()+options.hoverDelay,execute:w)
+            }
         }
     }
     func inside(_ p:NSPoint,margin:CGFloat=6)->Bool {
@@ -203,28 +340,49 @@ final class Island:ObservableObject {
         let f=screen.frame
         return abs(p.x-f.midX) <= width/2+margin && p.y>=f.maxY-height-margin && p.y<=f.maxY+margin
     }
-    func open(_ target:Section?=nil){
+    func activateButton() {
+        // Accessibility can press the button while the pointer is on a
+        // different screen. Keep it open like a selection in the menu.
+        guard !expanded else{return}
+        if !overCamera(pointer()) {pinned=true}
+        open(via:.click)
+    }
+    func open(_ target:Section?=nil,via source:Opening = .hover){
+        guard !displaySleeping else{return}
         pending?.cancel();pending=nil
-        if expanded && (target==nil || target==section){return}
-        transition {expanded=true;if let target {section=target}}
+        if let target,!tabs.contains(target){return}
+        hoverWork?.cancel();hoverWork=nil
+        if expanded && (target==nil || target==section){
+            if source == .shortcut {opening=source;routeMouse(pointer())}
+            return
+        }
+        PasteAction.cancel()
+        if !expanded {opening=source}
+        if source == .shortcut && expanded {opening=source}
+        if let target,target != section {scrubbing=false;queueOpen=false}
+        if let target,target != .clipboard,panel.isKeyWindow {panel.resignKey()}
+        transition {expanded=true;adjustingVolume=false;if let target {section=target}}
     }
     func close(manual:Bool=true){
+        PasteAction.cancel()
+        hoverWork?.cancel();hoverWork=nil
         pending?.cancel();pending=nil;guard expanded else{return}
-        ignoreEnter=manual && overCamera(NSEvent.mouseLocation)
-        transition(closing:true) {expanded=false;pinned=false;notice=nil}
+        ignoreEnter=manual && overCamera(pointer())
+        if panel.isKeyWindow {panel.resignKey()}
+        focusSearch=false;scrubbing=false
+        transition(closing:true) {expanded=false;adjustingVolume=false;pinned=false;notice=nil;queueOpen=false}
     }
-    func enter(){evaluate()}
-    func leave(){evaluate()}
     func autoClose(){
-        guard expanded,!pinned,!dragging,!exporting,!choosing,pending==nil,!inside(NSEvent.mouseLocation) else{return}
+        guard expanded,!queueOpen,!pinned,!dragging,!exporting,!choosing,!scrubbing,pending==nil,!inside(pointer()) else{return}
         let job=DispatchWorkItem{[weak self] in
             guard let self else{return}
             self.pending=nil
-            guard !self.pinned,!self.dragging,!self.exporting,!self.choosing,!self.inside(NSEvent.mouseLocation) else{return}
+            guard !self.pinned,!self.queueOpen,!self.dragging,!self.exporting,!self.choosing,!self.scrubbing,!self.inside(self.pointer()) else{return}
             self.close(manual:false)
         }
-        let elapsed=ProcessInfo.processInfo.systemUptime-openTime
-        let delay=max(0.23,(reduced ? 0.16:Motion.settleTime)-elapsed)
+        // The grace period starts on exit. Waiting for the opening spring
+        // to finish first makes a short hover linger longer than a long one.
+        let delay=options.closeDelay
         pending=job;DispatchQueue.main.asyncAfter(deadline:.now()+delay,execute:job)
     }
     func toast(_ message:String){
@@ -235,7 +393,7 @@ final class Island:ObservableObject {
     func choose(){
         choosing=true
         let picker=NSOpenPanel();picker.allowsMultipleSelection=true;picker.canChooseDirectories=true
-        picker.prompt="На полку";picker.title="Добавить на полку"
+        picker.prompt=L10n.t("На полку");picker.title=L10n.t("Добавить на полку")
         if let f=screen?.visibleFrame {picker.setFrameOrigin(.init(x:f.midX-picker.frame.width/2,y:f.midY-picker.frame.height/2))}
         NSApp.activate(ignoringOtherApps:true)
         picker.begin{[weak self] result in
