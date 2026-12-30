@@ -1,112 +1,104 @@
 <div align="center">
 
+<img src="docs/images/v2/hero.svg" alt="NotchIsland 2.0 — music, files and activities at your MacBook notch" width="100%">
+
 # NotchIsland
 
-**Yandex Music, a file shelf and clipboard history at your MacBook's camera notch.**
+**Put your notch to work.**
 
-[Русский](README.md) · [Download for Apple Silicon](https://github.com/priffy34/NotchIsland/releases/latest/download/NotchIsland-arm64.zip) · [Releases](https://github.com/priffy34/NotchIsland/releases) · [Report a bug](https://github.com/priffy34/NotchIsland/issues)
+A native Dynamic Island for MacBook: Yandex Music, a file shelf, clipboard history and useful activities in a single place.
 
-<img src="docs/images/player.png" width="500" alt="Music player, album artwork, timeline and current lyric">
+[<img src="docs/images/v2/download.svg" width="270" alt="Download NotchIsland 2.0.0 for Mac, DMG">](https://github.com/priffy34/NotchIsland/releases/download/v2.0.0/NotchIsland-arm64.dmg)
 
-Apple Silicon · MacBook with a notch · macOS 15.4+ · SwiftUI and AppKit · [MIT](LICENSE)
+[Русский](README.md) · [User guide](docs/USAGE.en.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/priffy34/NotchIsland/releases)
+
+[![Version](https://img.shields.io/badge/version-2.0.0-60daca?style=flat-square)](https://github.com/priffy34/NotchIsland/releases/tag/v2.0.0) [![Platform](https://img.shields.io/badge/macOS-15.4%2B-16283c?style=flat-square)](#compatibility) [![Architecture](https://img.shields.io/badge/Apple%20Silicon-arm64-16283c?style=flat-square)](#compatibility) [![License](https://img.shields.io/badge/license-MIT-60daca?style=flat-square)](LICENSE) [![Build](https://github.com/priffy34/NotchIsland/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/priffy34/NotchIsland/actions/workflows/build.yml)
+
+<br>
+<img src="docs/images/v2/player.png" alt="NotchIsland player: artwork, controls, progress and lyrics" width="720">
 
 </div>
 
-## New in 1.5.0
+## Meet 2.0
 
-The heart beside the equalizer now works with the Yandex Music queue open. The player waits briefly for missing track details during rapid skips and keeps its rounded corners until the panel closes.
+Not another floating music widget. A compact workspace right at your camera notch.
 
-[Compare the previous and current shapes](docs/images/contour.png)
+| | Feature | What it does |
+|:--:|:--|:--|
+| 🎵 | **Music** | Manage desktop Yandex Music, seek, skip, open lyrics and the queue. |
+| 📂 | **File shelf** | Gather files, reorder, drag to Finder, open AirDrop or convert copies. |
+| 📋 | **Clipboard** | Restore text, images and file references, search and pin for the current session. |
+| ⚡ | **Activities** | Available AirPods and MacBook battery data, volume, brightness, Codex and macOS activity cards. |
+| 🌙 | **Efficiency** | Event-driven updates, sleep-aware background work, bounded caches and Low Power Mode. |
+| 🎨 | **Personalization** | Four sizes, adaptive cover colors, themes, motion settings and optional modules. |
+
+### A closer look
+
+| Player and synced lyrics | File shelf |
+|:---:|:---:|
+| <img src="docs/images/v2/lyrics.png" alt="Expanded lyrics" width="465"> | <img src="docs/images/v2/shelf.png" alt="File shelf and thumbnails" width="465"> |
+| Select a timed line to seek when timestamps are available. | Reorder and move references to original files. |
+| **File actions** | **Clipboard history** |
+| <img src="docs/images/v2/drop.png" alt="Shelf, AirDrop and format actions" width="465"> | <img src="docs/images/v2/clipboard.png" alt="Local clipboard history" width="465"> |
+| Choose the destination while dragging. | Restore recent items without leaving the notch. |
+
+<sub>Screenshots render the actual app components with fictional demo data; no personal files, music or clipboard data are used.</sub>
+
+## Install in a minute
+
+1. [**Download the DMG**](https://github.com/priffy34/NotchIsland/releases/download/v2.0.0/NotchIsland-arm64.dmg) from this repository.
+2. Open it and drag NotchIsland to Applications, then eject the disk image.
+3. Launch NotchIsland and follow the quick tour. Hover over the camera notch. You're done!
+
+<p align="center"><img src="docs/images/v2/install.svg" alt="DMG installer with the app, arrow and Applications folder" width="550"></p>
+
+> [!IMPORTANT]
+> The current build is ad hoc signed, **not notarized by Apple**. Gatekeeper may block first launch. Keep security protections enabled: verify the [SHA-256 checksums](https://github.com/priffy34/NotchIsland/releases/download/v2.0.0/SHA256SUMS), consult [Apple's guidance](https://support.apple.com/en-us/102445), or build from source.
+
+Play a track in the desktop Yandex Music app and hover at the notch. The file shelf and music are available by default; enable clipboard history and additional modules as needed. Reopen the tour or settings from the capsule in the menu bar.
 
 ## Compatibility
 
-- Apple Silicon MacBook with a built-in notched display and macOS 15.4 or later. Intel Macs, desktops and displays without a notch are not supported.
-- The built-in display must be active. External monitors do not get a separate island.
-- Music features target the **desktop** Yandex Music application. Other players are not guaranteed to work.
-- MediaRemote (used with the built-in system Perl) and DisplayServices are private macOS interfaces. A macOS update may break specific features even if the app still launches.
-- The project is independent and is not affiliated with Apple or Yandex.
+| | Support |
+|:--|:--|
+| Mac | Apple Silicon MacBook with a physical notch |
+| macOS | 15.4 or newer; locally tested on a MacBook Pro M5 |
+| Player | Desktop Yandex Music, not the web player |
+| Displays | The island stays on the built-in display; Intel and external notchless displays are unsupported |
 
-## Installation
+Some features need system permissions: Accessibility for background media control, system audio access for spectrum visualization and Bluetooth for AirPods. Grant only what you use. Private macOS interfaces and player data availability may affect functionality.
 
-1. Download `NotchIsland-arm64.zip` from the official [releases](https://github.com/priffy34/NotchIsland/releases) page.
-2. Download the corresponding `SHA256SUMS`. In Terminal, run `shasum -a 256 NotchIsland-arm64.zip` in your download directory and compare the result with its entry in that file. Do not run an archive whose digest does not match.
-3. Extract the ZIP, move **NotchIsland.app** to Applications, then launch it. Look for its icon in the menu bar and hover over the camera notch.
-4. Start playing a track in the desktop Yandex Music app. Music and the shelf are available by default. Turn on optional modules only as needed.
+## Privacy and performance
 
-The current ZIP packaging uses **ad hoc signing**, not Apple Developer ID notarization. A download may therefore be blocked by Gatekeeper. See [Apple's guidance](https://support.apple.com/en-us/102445) for understanding security warnings, or build locally from the reviewed source as described below. Keep macOS security protections enabled. A matching checksum detects corrupted downloads but does not confer Apple notarization or establish publisher identity.
+- Clipboard history is **off by default** for new public installations, lives in RAM until quit; the shelf stores paths, not copies of originals.
+- Clipboard contents, files and audio are not sent to servers. Lyrics lookup sends track title, artist and duration to LRCLIB; updates check GitHub.
+- Unneeded drawing and background watchers suspend when the display sleeps. macOS power settings are unchanged.
+- Missing optional permissions do not prevent other modules from working. Diagnostic reports omit clipboard contents, track titles and personal paths.
 
-## What you can do
+[Full user guide, keyboard shortcuts and troubleshooting →](docs/USAGE.en.md)
 
-- Hover over the camera notch or click to open the island. Music can appear around the notch when the compact player is visible; the idle island may disappear until you hover. Pin the panel, switch sections or open settings using its controls.
-- Play/pause, skip, seek by dragging or clicking the timeline, or open the player from its cover art. Lyrics can expand into a scrolling view, and synchronized lines can be used to seek if timing is available.
-- Time labels stay on either side of the timeline. Click the timeline for keyboard focus. Left/right arrows seek by a configurable step, Shift triples it, Home/End jump to the beginning/end. The heart stays next to the equalizer when tracks change. Right-click the cover or open the playback queue from the menu bar to see up to three upcoming tracks and verified repeat/shuffle state when Yandex exposes them.
-- Drop files onto the notch or use the shelf's add button. Drag individual files (or the entire group) into Finder. The shelf stores file paths; it is not a copy or backup of your original files.
-- Enable clipboard history to restore text, images and file references. Search, navigate with up/down, press Enter to paste, use Cmd+Shift+P to pin for the current session, or Escape to close. No persistent clipboard history. Choose only the modules you actually need: AirPods, audio spectrum, system key controls, Live Activities and Codex status are optional.
-- Diagnostics show module availability and permissions, reconnect the player, and export a report without personal content. Settings offer appearance and motion options, panel sizes and module controls. Launch at login is available through the menu bar icon.
+## Development
 
-<p align="center"><img src="docs/images/compact.png" width="400" alt="Compact island around the camera notch"></p>
-
-## Performance
-
-NotchIsland uses event-driven updates and bounded caches. While the display sleeps it suspends visual updates, source watchers and its own media bridge without stopping Yandex Music playback; the connection is restored on wake. macOS sleep and power settings are not changed. Low Power Mode limits frame cadence while normal mode preserves ProMotion.
-
-## Privacy and permissions
-
-Grant access only to features you use. Declining optional access should not stop the other modules.
-
-| Feature | Access and data |
-|---|---|
-| Clipboard history | Reads the clipboard. Keeps up to 40 entries or roughly 32 MiB in RAM until quit, including decoded image memory estimates. Pause history before copying secrets; not every app marks sensitive content. |
-| Background music controls, Live Activities, custom key controls | Accessibility permission. |
-| Audio spectrum | System audio capture; audio is not recorded to disk or sent. Bluetooth audio analysis may be disabled by default to avoid interfering with routing. |
-| AirPods | Bluetooth access; battery information depends on macOS and the device. |
-| Lyrics | Sends track title, artist and duration (when known) to [LRCLIB](https://lrclib.net/docs). Lyrics are not available for every song. |
-| File shelf | Stores local paths to original items, not their contents. Moving an original may require re-adding its reference. |
-| Codex | Optional approximate local activity status; reads recent events from local session logs without displaying or sending conversations. |
-| Updates | Checks the latest GitHub release. Installing an update requires approval; the app checks the available digest, version, bundle identifier and local code signature. |
-
-Live Activities rely on macOS exposing the system cards. For iPhone activities, first configure [iPhone Mirroring](https://support.apple.com/en-us/120684), enable the relevant notifications and Live Activity settings on your Mac, grant Accessibility, then enable the module. If the activity isn't visible to macOS, NotchIsland cannot extract content displayed only on the phone.
-
-## Troubleshooting
-
-| Problem | Try |
-|---|---|
-| No island appears | Ensure the built-in, notched display is active, then hover over the actual notch. Check that the menu bar icon is present and the module is enabled. |
-| Track controls do not respond or seek | Play a track in the desktop Yandex Music application and check that its queue is populated. Check Accessibility for background controls; another player may own macOS's media commands. |
-| No or delayed lyrics | Check your network connection. LRCLIB may have no lyrics or no synchronized timings for that track. |
-| A module requests permission repeatedly | In System Settings → Privacy & Security, locate Accessibility, Bluetooth, or the applicable audio recording category. Verify the entry corresponds to the currently installed app. Relaunch the app after granting access. An update signed with a different identity can require permission again. |
-| Clipboard history is empty | Enable the clipboard module and verify macOS's pasteboard permission if prompted. History is memory-only and is cleared by quitting. |
-| Gatekeeper refuses launch | Verify the official source and the expected checksum. Do not change global Gatekeeper, SIP or firewall settings. Review and build locally from source if you do not trust or cannot launch the prebuilt archive. |
-| Something broke after a macOS update | Report the exact macOS version and feature affected; private system interfaces can change without notice. |
-
-To uninstall, quit from the menu bar and move the application to Trash. Shelf files are unaffected. If launch at login is enabled, switch it off first; review optional permissions for the removed app separately.
-
-## Build from source
-
-You need Apple Silicon, Xcode or Command Line Tools with Swift and a macOS 15.4+ SDK. Install the system tools with `xcode-select --install` if needed.
+SwiftUI · AppKit · Core Audio. No external dependency manager.
 
 ```sh
 git clone https://github.com/priffy34/NotchIsland.git
 cd NotchIsland
 ./Tests/check.sh
-./Tests/check-activities.sh
-./Tests/check-clipboard.sh
-./Tests/check-diagnostics.sh
-./Tests/check-performance.sh
-./Tests/check-bridge-packet.sh
-./Tests/localization.sh
 ./build.sh
 open ./NotchIsland.app
 ```
 
-No external dependency manager is required. The [build workflow](.github/workflows/build.yml) uses Apple Silicon GitHub-hosted runners and checks the regression suite, local package, signatures and digests. Hosted runners cannot reproduce a physical notch, real Yandex Music playback, hardware controls, AirPods or iPhone activities. These need manual testing on an actual MacBook. Notch-specific test assertions run only when an appropriate screen is present.
-
-For a local, unpublished release candidate, use `./Scripts/package-release.sh` from a clean commit. See the [release checklist](docs/RELEASE.md) for signing, packaging and manual acceptance testing.
-
-## Reporting problems
-
-Include the exact app version, macOS version, Mac model, reproduction steps and expected versus actual behavior in [Issues](https://github.com/priffy34/NotchIsland/issues). Remove private filenames, clipboard contents, account information and credentials from screenshots or logs.
+[Complete test and build instructions](docs/USAGE.en.md#build-from-source) · [Release checklist](docs/RELEASE.md) · [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/priffy34/NotchIsland/issues/new/choose)
 
 ## License
 
-NotchIsland is available under the [MIT license](LICENSE). The vendored [MediaRemote Adapter 0.9.1](https://github.com/ungive/mediaremote-adapter/tree/v0.9.1) is included under [BSD-3-Clause](Vendor/LICENSE). Both licenses ship inside the app.
+[MIT](LICENSE). Includes [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter/tree/v0.9.1) under [BSD-3-Clause](Vendor/LICENSE). Independent project; not affiliated with Apple or Yandex.
+
+<div align="center">
+
+**Made for the notch. Built with care.**
+
+Star the repository if you find it useful. ⭐
+
+</div>

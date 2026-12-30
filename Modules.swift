@@ -28,7 +28,7 @@ enum Feature:String,CaseIterable,Identifiable {
     var initial:Bool { ![.keys,.phone,.systemLive,.spectrum].contains(self) }
 }
 enum Style:String,CaseIterable {
-    case adaptive="Обложка",black="Чёрная",glass="Стекло",oled="AMOLED",custom="Свой цвет"
+    case adaptive="Обложка",minimal="Чёрная с акцентом",black="Чёрная",glass="Стекло",oled="AMOLED",custom="Свой цвет"
 }
 struct Options:Codable,Equatable {
     var flags=[String:Bool]()
@@ -169,7 +169,7 @@ extension Island {
 
             if !ordered.contains(where:{$0.id==selectedActivity}) {selectedActivity=nil}
         }
-        if finished && !expanded && !concealed && options[.inlineActivity] && hud==nil && currentCard?.id=="code",let done=list.first {
+        if (finished || (changedCode && ["Ошибка","Нужен ответ"].contains(list.first?.detail ?? ""))) && !expanded && !concealed && options[.inlineActivity] && hud==nil && currentCard?.id=="code",let done=list.first {
             flash(done,seconds:1.75)
         }
         services.syncAudioIfNeeded()
@@ -184,7 +184,7 @@ extension Island {
         let task=DispatchWorkItem{[weak self] in
             guard let self else{return}
             self.animateDisplay(0.28)
-            withAnimation(.easeInOut(duration:self.reduced ? 0.1:0.23)){self.hud=nil}
+            withAnimation(self.feedback){self.hud=nil}
         }
         fadeHUD=task;DispatchQueue.main.asyncAfter(deadline:.now()+seconds,execute:task)
     }

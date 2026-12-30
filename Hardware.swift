@@ -47,16 +47,19 @@ enum Hardware {
         }
         return nil
     }
-    static func pods(_ raw:Data)->String {
+    static func pods(_ raw:Data,name expected:String?=nil)->String {
         guard let json=try? JSONSerialization.jsonObject(with:raw) as? [String:Any],let root=(json["SPBluetoothDataType"] as? [[String:Any]])?.first,let devices=root["device_connected"] as? [[String:Any]] else{return ""}
         for row in devices {
             for (name,value) in row {
                 guard let props=value as? [String:Any],name.lowercased().contains("airpods") || String(describing:props["device_minorType"]).lowercased().contains("airpods") else{continue}
+                if let expected, name.caseInsensitiveCompare(expected) != .orderedSame {continue}
                 let keys=[("left","Л"),("right","П"),("case","Кейс"),("main","")]
-                return keys.compactMap{key,label->String? in
-                    guard let v=props["device_batteryLevel"+key.capitalized] as? String else{return nil}
-                    return label+" "+v
-                }.joined(separator:"  ")
+                let parts=keys.compactMap{key,label->String? in
+                    guard let raw=props["device_batteryLevel"+key.capitalized],
+                          let n=Int(String(describing:raw).filter{!$0.isWhitespace && $0 != "%"}),(0...100).contains(n) else{return nil}
+                    return (label.isEmpty ? "":L10n.t(label)+" ")+String(n)+"%"
+                }
+                return (parts.count>1 && parts.last?.first?.isNumber==true ? Array(parts.dropLast()):parts).joined(separator:"  ")
             }
         }
         return ""
@@ -114,13 +117,18 @@ final class KeyControl {
             }else if type.rawValue==14,let e=NSEvent(cgEvent:event),e.subtype.rawValue==8,let owner=obj.owner {
                 let key=(e.data1>>16)&65535
                 if (e.data1>>8)&255==10 {
-                    if key==7 && obj.consumed.contains(key) && (e.data1&1)==1 {return nil}
+                    let repeating=(e.data1&1)==1
+                    // A held key belongs to one HUD until key-up. If macOS
+                    // handled the initial press, don't take over mid-repeat.
+                    if repeating && !obj.consumed.contains(key) {return Unmanaged.passUnretained(event)}
+                    if key==7 && repeating {return nil}
                     if let badge=MediaControl.resolve(key,flags:e.modifierFlags,options:owner.options,
                         hidden:owner.displaySleeping || owner.screen==nil || (owner.concealed && !owner.expanded),write:Hardware.change) {
                         obj.consumed.insert(key)
                         owner.flash(badge,seconds:0.94)
                         return nil
                     }
+                    if repeating && obj.consumed.contains(key) {return nil}
                     obj.consumed.remove(key)
                     if owner.hud?.id=="level" {owner.fadeHUD?.cancel();owner.hud=nil}
                 }else if obj.consumed.remove(key) != nil {return nil}

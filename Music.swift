@@ -217,6 +217,7 @@ final class Music: ObservableObject {
         heartSequence &+= 1;pendingHeart=nil
         if !hearts.isEmpty {objectWillChange.send();hearts.removeAll()}
     }
+    @Published private(set) var heartPulse=0
     func refreshLike(toggle:Bool=false) {
         guard !stopped,!displaySuspended,!song.key.isEmpty else{return}
         let key=HeartKey(song),revision=song.revision
@@ -240,6 +241,7 @@ final class Music: ObservableObject {
                 }
                 self.hearts[key]=value
             }
+            if desired==true,value==true {self.heartPulse &+= 1}
             if let desired,value != desired {
                 self.unavailable?(value==nil && status != "Связь с плеером установлена" ? status:"Не удалось подтвердить лайк")
             }

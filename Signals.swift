@@ -14,6 +14,7 @@ extension Badge {
     }
     var compactText:String {
         if id=="code" {
+            if running && detail.contains(" · ") {return "×"+String(detail.split(separator:" ").last ?? "")}
             switch detail {
             case "В работе":return "Codex"
             case "Нужен ответ":return "Ответ"
@@ -71,17 +72,17 @@ private struct LevelRail:View {
                 Capsule().fill(LinearGradient(colors:[ink.opacity(0.83),ink],startPoint:.leading,endPoint:.trailing))
                     .frame(width:r.size.width*max(0,min(1,level)))
                     .shadow(color:ink.opacity(0.26),radius:3)
-                    .animation(reduced ? nil:.smooth(duration:0.102),value:level)
+                    .animation(reduced ? nil:.smooth(duration:0.135),value:level)
             }
         }.frame(height:4.5)
-            .transition(reduced ? .opacity:.opacity.combined(with:.scale(scale:0.78,anchor:.leading)))
+            .transition(.opacity)
             .accessibilityHidden(true)
     }
 }
 private struct IndicatorIcon:View {
     let badge:Badge,reduced:Bool
     var body:some View {
-        Image(systemName:badge.icon).font(.system(size:14,weight:.semibold))
+        Image(systemName:badge.symbol).font(.system(size:14,weight:.semibold))
             .symbolRenderingMode(.hierarchical).foregroundStyle(badge.ink)
             .rotationEffect(.degrees(!reduced && badge.icon=="sun.max.fill" ? (badge.level ?? 0)*86:0))
             .frame(width:24,height:22)
@@ -104,6 +105,7 @@ struct CompactSignals:View {
     let musicOn:Bool
     var body:some View {
         let half=island.notch/2
+        let lift:AnyTransition=island.reduced ? .opacity:.offset(y:-14).combined(with:.opacity)
         let reduced=island.reduced
         ZStack(alignment:.top){
             if let h=island.hud {
@@ -113,7 +115,8 @@ struct CompactSignals:View {
                         Color.clear.frame(width:island.notch)
                         Group {
                             if h.id=="level" {Reading(badge:h,reduced:reduced)}
-                            else {Image(systemName:"checkmark").font(.system(size:11,weight:.bold)).foregroundStyle(h.ink)}
+                            else if h.id=="code" {Image(systemName:"chevron.left.forwardslash.chevron.right").foregroundStyle(h.ink)}
+                            else {Image(systemName:h.icon=="exclamationmark.triangle" ? "exclamationmark":"checkmark").font(.system(size:11,weight:.bold)).foregroundStyle(h.ink)}
                         }.frame(width:42)
                     }.frame(height:island.top)
                     if h.id=="level" {
@@ -124,10 +127,13 @@ struct CompactSignals:View {
                             Text(h.displayTitle).font(.system(size:12,weight:.medium)).lineLimit(1)
                             Spacer(minLength:2)
                             Reading(badge:h,reduced:reduced).layoutPriority(1)
-                        }.padding(.horizontal,22).frame(height:27)
+                        }.padding(.horizontal,22).frame(height:26)
+                        if h.id=="power",let value=h.level {
+                            LevelRail(level:value,ink:h.ink,reduced:reduced).padding(.horizontal,23)
+                        }
                     }
-                }.background(LinearGradient(colors:[.clear,h.ink.opacity(0.065)],startPoint:.top,endPoint:.bottom))
-                .transition(.opacity.combined(with:.offset(y:reduced ? 0:-3)))
+                }.frame(width:max(326,island.notch+110)).background(LinearGradient(colors:[.clear,h.ink.opacity(0.065)],startPoint:.top,endPoint:.bottom))
+                .id(h.id).transition(lift)
                 .accessibilityElement(children:.combine).accessibilityLabel(h.displayTitle+" · "+h.displayDetail)
             }else if let b=island.compactActivity,b.isLive {
                 ZStack {
@@ -139,25 +145,25 @@ struct CompactSignals:View {
                             .contentTransition(reduced ? .identity:.numericText(countsDown:true))
                             .animation(reduced ? nil:.easeOut(duration:0.14),value:b.displayCompactText)
                     }.foregroundStyle(b.ink).frame(width:55).offset(x:half+29)
-                }.frame(height:island.top).id(b.id).transition(.opacity)
+                }.frame(width:0,height:island.top).id(b.id).transition(lift)
                 .accessibilityElement(children:.ignore).accessibilityLabel(b.displayTitle+" · "+b.displayDetail)
             }else if let b=island.compactActivity {
                 ZStack {
                     ActivityMark(item:b,reduced:reduced || island.expanded || island.parked)
-                        .offset(x:musicOn ? half+14 : -half-21)
-                        .id(b.symbol)
+                        .id(musicOn).transition(lift).offset(x:musicOn ? half+14 : -half-21)
+                        .id(b.symbol).transition(reduced ? .opacity:.scale(scale:0.55).combined(with:.opacity))
                     if !musicOn {
                         Text(b.displayCompactText).font(.system(size:11,weight:.bold))
                             .foregroundStyle(b.ink).monospacedDigit().lineLimit(1).minimumScaleFactor(0.74)
                             .frame(width:40).offset(x:half+21)
                             .transition(.opacity)
                     }
-                }.frame(height:island.top)
-                .transition(reduced ? .opacity:.scale(scale:0.9).combined(with:.opacity))
+                }.frame(width:0,height:island.top).id(b.id)
+                .transition(lift)
                 .accessibilityElement(children:.ignore).accessibilityLabel(b.displayTitle+" · "+b.displayDetail)
                 .help(b.displayTitle+" · "+b.displayDetail)
             }
-        }.frame(width:island.compactWidth,alignment:.top).allowsHitTesting(false)
+        }.frame(width:536,alignment:.top).allowsHitTesting(false)
     }
 }
 
@@ -172,8 +178,8 @@ struct Footer:View {
                     HStack(spacing:8){
                         if island.hud==nil {ActivityMark(item:b,reduced:island.reduced || !island.expanded)}
                         else {IndicatorIcon(badge:b,reduced:island.reduced)}
-                        Text(b.displayTitle).lineLimit(1).frame(maxWidth:b.isLive ? 135:nil,alignment:.leading)
-                        if b.id=="level" {LevelRail(level:b.level ?? 0,ink:b.ink,reduced:island.reduced)}
+                        Text(b.displayTitle).font(Finish.secondary).lineLimit(1).frame(maxWidth:b.isLive ? 135:nil,alignment:.leading)
+                        if b.id=="level" || b.id=="power" {LevelRail(level:b.level ?? 0,ink:b.ink,reduced:island.reduced)}
                         else {Spacer(minLength:4)}
                         Reading(badge:b,reduced:island.reduced).layoutPriority(1)
                     }.frame(height:32).contentShape(Rectangle())
@@ -183,6 +189,29 @@ struct Footer:View {
                         Label(b.displayTitle,systemImage:b.symbol).font(.headline).foregroundStyle(b.ink)
                         Text(b.displayDetail).fixedSize(horizontal:false,vertical:true)
                         Text(b.displaySource).font(.caption).foregroundStyle(.secondary)
+                        if list.count>1 {
+                            Divider()
+                            ScrollView {
+                                VStack(spacing:4) {
+                                    ForEach(list){item in
+                                        Button {
+                                            showing=false
+                                            withAnimation(island.feedback){island.selectedActivity=item.id}
+                                        } label:{
+                                            HStack(spacing:7){
+                                                ActivityMark(item:item,reduced:island.reduced)
+                                                VStack(alignment:.leading,spacing:2) {
+                                                    Text(item.displayTitle).font(.system(size:12,weight:.semibold))
+                                                    Text(item.displayDetail).font(.caption).foregroundStyle(.secondary)
+                                                }.lineLimit(1)
+                                                Spacer()
+                                                if item.id==b.id {Image(systemName:"checkmark").foregroundStyle(item.ink)}
+                                            }.padding(6).background(item.id==b.id ? item.ink.opacity(0.12):.clear,in:Finish.tile)
+                                        }.buttonStyle(.plain)
+                                    }
+                                }
+                            }.frame(height:min(192,CGFloat(list.count)*50))
+                        }
                         if let id=b.thread {
                             Button(L10n.t("Открыть задачу")){
                                 showing=false

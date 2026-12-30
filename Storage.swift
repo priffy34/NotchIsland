@@ -173,6 +173,14 @@ final class Storage: ObservableObject {
         let new=urls.filter{$0.isFileURL && set.insert($0.standardizedFileURL).inserted}
         files.insert(contentsOf:new,at:0);save()
     }
+    func reorder(_ group:[URL],at target:URL,after:Bool) {
+        let moving=files.filter{group.contains($0)}
+        var rest=files.filter{!group.contains($0)}
+        guard !moving.isEmpty,let index=rest.firstIndex(of:target) else{return}
+        rest.insert(contentsOf:moving,at:index+(after ? 1:0))
+        guard rest != files else{return}
+        files=rest;removed=[];orderBeforeRemoval=[];selectionBeforeRemoval=[];save()
+    }
     func remove(_ url:URL){removeGroup([url])}
     func removeGroup(_ group:[URL]){
         let set=Set(group),snapshot=files.filter{set.contains($0)}
@@ -197,6 +205,23 @@ final class Storage: ObservableObject {
 }
 final class DragSource:NSView,NSDraggingSource {
     var urls:[URL]=[]
+    weak var owner:Island?
+    var target:URL?
+    override func draggingEntered(_ sender:NSDraggingInfo)->NSDragOperation {draggingUpdated(sender)}
+    override func draggingUpdated(_ sender:NSDraggingInfo)->NSDragOperation {
+        guard let source=sender.draggingSource as? DragSource,let target,let owner,source.owner===owner,!source.exported.contains(target) else{return []}
+        let right=convert(sender.draggingLocation,from:nil).x>bounds.midX
+        if owner.sortTarget != target {owner.sortTarget=target}
+        if owner.sortAfter != right {owner.sortAfter=right}
+        return .move
+    }
+    override func draggingExited(_ sender:NSDraggingInfo?) {owner?.sortTarget=nil}
+    override func performDragOperation(_ sender:NSDraggingInfo)->Bool {
+        guard draggingUpdated(sender) == .move,let source=sender.draggingSource as? DragSource,let owner,let target else{return false}
+        owner.sortTarget=nil
+        withAnimation(owner.feedback){owner.store.reorder(source.exported,at:target,after:owner.sortAfter)}
+        return true
+    }
     var clicked:()->Void={}
     var ended:([URL],NSDragOperation)->Void={_,_ in}
     private var exported=[URL]()
@@ -225,18 +250,24 @@ final class DragSource:NSView,NSDraggingSource {
             return item
         }
     }
-    func draggingSession(_ session:NSDraggingSession,sourceOperationMaskFor context:NSDraggingContext)->NSDragOperation{.copy}
+    func draggingSession(_ session:NSDraggingSession,sourceOperationMaskFor context:NSDraggingContext)->NSDragOperation{context == .withinApplication ? [.copy,.move]:.copy}
     func draggingSession(_ session:NSDraggingSession,endedAt screenPoint:NSPoint,operation:NSDragOperation){ended(exported,operation);exported=[]}
 }
 struct DragFiles:NSViewRepresentable {
     let urls:[URL]
     let island:Island
+    var target:URL?=nil
     let click:()->Void
     func makeNSView(context:Context)->DragSource {DragSource()}
     func updateNSView(_ v:DragSource,context:Context){
-        v.urls=urls;v.clicked=click
+        v.urls=urls;v.clicked=click;v.owner=island
+        let destination=island.exporting ? target:nil
+        if v.target != destination {
+            v.target=destination
+            if destination != nil {v.registerForDraggedTypes([.fileURL])}else{v.unregisterDraggedTypes()}
+        }
         v.began={island.exporting=true}
-        v.ended={urls,operation in island.exporting=false;island.store.exported(urls,operation);island.autoClose()}
+        v.ended={urls,operation in island.sortTarget=nil;island.exporting=false;island.store.exported(urls,operation);island.autoClose()}
     }
 }
 

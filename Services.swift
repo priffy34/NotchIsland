@@ -34,7 +34,7 @@ final class Services:NSObject {
     func powerChanged(){
             if owner.options[.power],let (ac,percent,w)=Hardware.battery() {
                 if let prev=plugged,prev != ac,!owner.displaySleeping {
-                    owner.flash(Badge(id:"power",icon:ac ? "battery.100percent.bolt":"battery.75percent",title:ac ? "Питание подключено":"От аккумулятора",detail:"\(percent)%"+(ac && w>0 ? " · \(w) Вт":""),tint:ac ? .green:.white,level:Double(percent)/100),seconds:3)
+                    owner.flash(Badge(id:"power",icon:ac ? "battery.100percent.bolt":"battery.\(min(100,max(0,(percent+12)/25*25)))percent",title:ac ? "Питание подключено":"От аккумулятора",detail:"\(percent)%"+(ac && w>0 ? " · \(w) Вт":""),tint:ac ? .green:percent<=20 ? .red:.white,level:Double(percent)/100),seconds:3)
                 }
                 plugged=ac
             }
@@ -137,15 +137,16 @@ final class Services:NSObject {
         let refresh=DispatchWorkItem{[weak self] in
             guard let self,device.isConnected(),self.owner.options[.airpods] else{return}
             self.owner.flash(Badge(id:"buds",icon:"airpodspro",title:"AirPods",detail:"Подключены",tint:.mint),seconds:3)
-            self.queue.async{ [weak self] in
+            let name=device.name
+            DispatchQueue.global(qos:.utility).async{ [weak self] in
                 let p=Process(),pipe=Pipe()
                 p.executableURL=URL(fileURLWithPath:"/usr/sbin/system_profiler")
                 p.arguments=["SPBluetoothDataType","-json"];p.standardOutput=pipe;p.standardError=FileHandle.nullDevice
                 guard (try? p.run()) != nil else{return}
-                let info=Hardware.pods(pipe.fileHandleForReading.readDataToEndOfFile())
+                let info=Hardware.pods(pipe.fileHandleForReading.readDataToEndOfFile(),name:name)
                 DispatchQueue.main.async {
                     guard let self,self.owner.options[.airpods],self.lastPods==identity,device.isConnected(),
-                          self.owner.hud?.id=="buds",!info.isEmpty else{return}
+                          (self.owner.hud?.id=="buds" || (self.owner.hud==nil && Date().timeIntervalSince(self.lastConnection)<10)),!info.isEmpty else{return}
                     self.owner.flash(Badge(id:"buds",icon:"airpodspro",title:"AirPods",detail:info,tint:.green),seconds:3)
                 }
             }

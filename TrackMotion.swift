@@ -4,8 +4,9 @@ import SwiftUI
 struct TrackBeat:Equatable {
     var blend=1.0, arrival=1.0, departure=1.0, direction=1.0
     var reduced=false
+    static func duration(_ options:Options)->Double {min(0.44,max(0.27,options.duration*0.88))}
     static func sample(elapsed:Double,options:Options,direction:Int,reduced:Bool)->Self {
-        let duration=reduced ? 0.13:min(0.44,max(0.27,options.duration*0.88))
+        let duration=reduced ? 0.13:Self.duration(options)
         let t=max(0,min(1,elapsed/duration))
         func smooth(_ x:Double)->Double {let v=min(1,max(0,x));return v*v*(3-2*v)}
         let blend=smooth(t/(reduced ? 1:0.44))

@@ -51,9 +51,10 @@ final class Bars:NSView {
         live=false;lastLevels=nil;lastColor=color
         previous=state
         CATransaction.begin();CATransaction.setDisableActions(true)
+        let fill=color.ns.withAlphaComponent(playing ? 1:0.74).cgColor
         for (i,bar) in bars.enumerated() {
             bar.removeAllAnimations()
-            bar.backgroundColor=color.ns.withAlphaComponent(playing ? 1:0.74).cgColor
+            bar.backgroundColor=fill
             bar.transform=CATransform3DMakeScale(1,[0.3,0.6,0.88,0.53,0.3][i],1)
             if state==2 {
                 let a=CAKeyframeAnimation(keyPath:"transform.scale.y")

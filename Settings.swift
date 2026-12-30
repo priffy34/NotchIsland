@@ -99,7 +99,7 @@ struct SettingsScreen:View {
                         }
                         ProgressView(value:0.42).tint(accent)
                     }.padding(.horizontal,22).padding(.top,17).frame(width:224*factor)
-                    .background(LinearGradient(colors:[.clear,accent.opacity([Style.black.rawValue,Style.oled.rawValue].contains(opt.style) ? 0:0.21)],startPoint:.top,endPoint:.bottom))
+                    .background(LinearGradient(colors:[.clear,accent.opacity([Style.black.rawValue,Style.oled.rawValue,Style.minimal.rawValue].contains(opt.style) ? 0:0.21)],startPoint:.top,endPoint:.bottom))
                     .modifier(Reveal(phase:sample ? 1:0,layer:.page,reduced:island.reduced))
                     .accessibilityHidden(!sample)
                 }

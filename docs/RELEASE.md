@@ -22,8 +22,8 @@ unzip -tq NotchIsland-arm64.zip
 unzip -tq NotchIsland-source.zip
 shasum -a 256 -c SHA256SUMS
 codesign --verify --deep --strict NotchIsland.app
-lipo -verify_arch arm64 NotchIsland.app/Contents/MacOS/Ostrov
-lipo -verify_arch arm64 NotchIsland.app/Contents/Resources/Bridge.dylib
+lipo NotchIsland.app/Contents/MacOS/Ostrov -verify_arch arm64
+lipo NotchIsland.app/Contents/Resources/Bridge.dylib -verify_arch arm64
 ```
 
 - [ ] Run the checked-in GitHub Actions workflow on the candidate commit. It uses read-only repository permissions, no signing secrets, no release creation and no file publication. Pinning a macOS image family rather than a specific SDK helps avoid unavailable Xcode versions; the workflow explicitly checks the installed SDK against the minimum. The automated test suite runs notched-display assertions only when a physical/appropriate screen is available. CI is not a substitute for the live checks below.
@@ -65,3 +65,11 @@ Official references: [Apple: Notarizing macOS software before distribution](http
 ## 5. Publication (explicit maintainer approval)
 
 Prepare release notes, tested hardware/macOS matrix, known limitations, archive assets and digest. Verify release tag points to the exact source commit. GitHub publishing/tag pushing, uploading files and notarization submission are manual, separate actions. Do not publish until the maintainer has approved the candidate, metadata, assets and chosen signing status.
+
+## Finder disk image
+
+After packaging the ZIPs, install `dmgbuild==1.6.5` in a Python virtual environment and run `./Scripts/package-dmg.sh`. Mount the verified image, inspect the layout in Finder and test a copy of the app outside the volume. Publish the DMG alongside both ZIPs and the updated SHA256SUMS. The updater still needs the arm64 ZIP.
+
+## Repository gallery / Витрина проекта
+
+`Scripts/render-previews.sh` renders the actual app views with fictional artwork, track metadata, file names and clipboard entries on a supported MacBook. It does not record the desktop. Review screenshots before committing them. The vector hero, download buttons and installer illustration live in `docs/images/v2/`. The public README is intentionally concise; the longer Russian and English user guides retain detailed settings, permissions and troubleshooting.

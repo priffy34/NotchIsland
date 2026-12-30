@@ -103,10 +103,13 @@ struct PlayingAccessories:View {
                 .offset(x:inset-(liveWing ? Flight.liveInset:0))
             let meter = !island.adjustingVolume && (island.expanded || island.compactActivity==nil)
             Meter(playing:song.playing && meter && show,color:island.options.palette(song.palette)).frame(width:23,height:22)
+                // Keep the local fade inside Travel. Scaling the translated
+                // layer also scaled its distance from the camera.
+                .opacity(meter ? 1:0)
+                .animation(island.reduced ? nil:.easeInOut(duration:0.13),value:meter)
                 .scaleEffect(island.parked ? 0:1)
                 .modifier(Travel(notch:island.notch,top:island.top,phase:travel,zoom:island.zoom,cover:false,reduced:island.reduced))
                 .offset(x:-inset)
-                .opacity(meter ? 1:0)
         }.frame(width:0,height:0).opacity(show ? 1:0)
             .allowsHitTesting(false).accessibilityHidden(true)
     }

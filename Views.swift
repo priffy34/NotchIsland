@@ -2,8 +2,14 @@ import SwiftUI
 typealias LocalState<Value> = SwiftUI.State<Value>
 
 let gold = Color(red:1,green:0.81,blue:0.25)
-let muted = Color(white:0.66)
-let soft = Color.white.opacity(0.085)
+let muted = Color(white:0.73)
+let soft = Color.white.opacity(0.078)
+enum Finish {
+    static let tile=RoundedRectangle(cornerRadius:14,style:.continuous)
+    static let heading=Font.system(size:16,weight:.semibold,design:.rounded)
+    static let secondary=Font.system(size:12,weight:.medium)
+    static let touch=Animation.spring(duration:0.22,bounce:0.16)
+}
 struct Contour:Shape {
     var radius:CGFloat
     var animatableData:CGFloat {get{radius} set{radius=newValue}}
@@ -34,9 +40,16 @@ struct ShellBoundary:Shape {
         set{width=newValue.first.first;height=newValue.first.second;radius=newValue.second}
     }
     func path(in rect:CGRect)->Path {
-        let w=max(camera.width,width),h=max(camera.height,height)
-        // No black pixels on the curved display corners when fully at rest.
-        guard h>0,w>camera.width || h>camera.height else{return Path()}
+        let dx=max(0,width-camera.width),dy=max(0,height-camera.height)
+        guard camera.height>0 else{return Contour(radius:radius).path(in:CGRect(x:rect.midX-width/2,y:rect.minY,width:width,height:height))}
+        // A single contour for both directions. Reserve the shoulder insets
+        // outside the cutout and tuck the bottom in first on tall pages.
+        guard dx>0.45 else{return Path()}
+        let t=min(1,dx/64)
+        let tail=(1-t)*(1-t)
+        let h=camera.height+dy*(1-0.60*tail)*min(1,dx/6)
+        let shoulder=min(10,h*0.20)
+        let w=camera.width+dx+2*shoulder*tail
         return Contour(radius:radius).path(in:CGRect(x:0,y:0,width:w,height:h))
             .offsetBy(dx:rect.midX-w/2,dy:rect.minY)
     }
@@ -45,7 +58,7 @@ struct Touch:ButtonStyle {
     @Environment(\.accessibilityReduceMotion) var reduced
     func makeBody(configuration:Configuration)->some View {
         configuration.label.contentShape(Rectangle()).scaleEffect(!reduced && configuration.isPressed ? 0.95:1)
-            .opacity(configuration.isPressed ? 0.78:1).animation(reduced ? nil:.easeOut(duration:0.11),value:configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.78:1).animation(reduced ? nil:Finish.touch,value:configuration.isPressed)
     }
 }
 struct Symbol:View {
@@ -71,8 +84,8 @@ struct Symbol:View {
                 }else{Image(systemName:name)}
             }
                 .font(.system(size:size,weight:.semibold)).foregroundStyle(active ? accent : (over ? .white:Color(white:0.78)))
-                .frame(width:box,height:box).background(over || active ? soft:.clear,in:Circle())
-        }.help(hint).accessibilityLabel(hint).onHover{over=$0}.animation(.easeOut(duration:0.13),value:over)
+                .scaleEffect(over && !reduceMotion ? 1.075:1).frame(width:box,height:box).background(over ? soft:active ? accent.opacity(0.11):.clear,in:Circle())
+        }.help(hint).accessibilityLabel(hint).onHover{over=$0}.animation(reduceMotion ? nil:Finish.touch,value:over)
     }
 }
 struct Artwork:View {
@@ -95,16 +108,16 @@ struct Header:View {
     @ObservedObject var island:Island
     @Environment(\.islandAccent) var accent
     var body:some View {
-        let slot=min(25,floor((island.fullWidth-island.notch-42)/6))
+        let slot=min(26,floor((island.fullWidth-island.notch-42)/6))
         HStack(spacing:0){
             ZStack(alignment:.leading){
-                RoundedRectangle(cornerRadius:8,style:.continuous).fill(accent.opacity(0.17)).frame(width:slot-1,height:22)
+                RoundedRectangle(cornerRadius:8,style:.continuous).fill(accent.opacity(0.14)).frame(width:slot-1,height:21)
                     .offset(x:CGFloat(island.tabs.firstIndex(of:island.section) ?? 0)*slot)
                 HStack(spacing:1){
                     ForEach(island.tabs,id:\.rawValue){tab in
                         Button{island.open(tab,via:.click)}label:{
                             Image(systemName:tab.icon).font(.system(size:11,weight:.semibold))
-                                .foregroundStyle(island.section==tab ? accent : .white.opacity(0.53))
+                                .foregroundStyle(island.section==tab ? accent : .white.opacity(0.65))
                                 .frame(width:slot-1,height:25)
                         }.help(tab.name).accessibilityLabel(tab.name)
                     }
@@ -137,12 +150,12 @@ struct Root:View {
                 }else{Color.black}
                 layer(.tint){
                     ZStack {
-                        RadialGradient(colors:[color.secondaryTint.opacity(0.16),.clear],center:UnitPoint(x:0.88,y:0.74),startRadius:0,endRadius:182*island.zoom)
-                        LinearGradient(colors:[color.tint.opacity(0.18),color.tint.opacity(0.065),Color.black.opacity(0.52)],startPoint:.bottomLeading,endPoint:.topTrailing)
-                        RadialGradient(colors:[color.tint.opacity(0.32),color.tint.opacity(0.10),.clear],center:UnitPoint(x:0.17,y:0.31),startRadius:0,endRadius:163*island.zoom)
+                        RadialGradient(colors:[color.secondaryTint.opacity(0.25),.clear],center:UnitPoint(x:0.88,y:0.74),startRadius:0,endRadius:182*island.zoom)
+                        LinearGradient(colors:[color.tint.opacity(0.145),color.tint.opacity(0.045),Color.black.opacity(0.52)],startPoint:.bottomLeading,endPoint:.topTrailing)
+                        RadialGradient(colors:[color.tint.opacity(0.29),color.tint.opacity(0.09),.clear],center:UnitPoint(x:0.17,y:0.31),startRadius:0,endRadius:163*island.zoom)
                     }.mask(LinearGradient(stops:[.init(color:.clear,location:0),.init(color:.white,location:0.32),.init(color:.white,location:1)],startPoint:.top,endPoint:.bottom))
-                    .opacity([Style.black.rawValue,Style.oled.rawValue].contains(island.options.style) ? 0:1).padding(.top,island.top-3).allowsHitTesting(false)
-                    .animation(.easeInOut(duration:island.reduced ? 0.10:0.235),value:color)
+                    .opacity([Style.black.rawValue,Style.oled.rawValue,Style.minimal.rawValue].contains(island.options.style) ? 0:1).padding(.top,island.top-3).allowsHitTesting(false)
+                    .animation(.easeInOut(duration:island.reduced ? 0.10:TrackBeat.duration(island.options)*0.55),value:color)
                 }
                 layer(.header){Header(island:island)}
                 layer(.page){
@@ -150,7 +163,9 @@ struct Root:View {
                             switch island.section {
                             case .music: Player(island:island,music:music)
                                 .popover(isPresented:$island.queueOpen,arrowEdge:.bottom){QueuePanel(music:music)}
-                            case .shelf: Shelf(island:island,store:island.store)
+                            case .shelf:
+                                if island.dragging {DropTargets(island:island).transition(.scale(scale:island.reduced ? 1:0.95).combined(with:.opacity))}
+                                else {Shelf(island:island,store:island.store)}
                             case .clipboard: Clipboard(island:island,store:island.store)
                             }
                     }.frame(width:326,height:island.bodyHeight,alignment:.top)
@@ -158,7 +173,7 @@ struct Root:View {
                     .scaleEffect(island.zoom,anchor:.top)
                     .frame(width:island.fullWidth,height:ceil(island.bodyHeight*island.zoom),alignment:.top)
                     .padding(.top,island.top)
-                    .transition(.opacity.combined(with:.scale(scale:island.reduced ? 1:0.96,anchor:.top)).combined(with:.offset(y:island.reduced ? 0:7)))
+                    .transition(.opacity.combined(with:.scale(scale:island.reduced ? 1:0.975,anchor:.top)).combined(with:.offset(y:island.reduced ? 0:5)))
                 }
                 layer(.footer) {
                     if island.hasFooter {
@@ -182,8 +197,9 @@ struct Root:View {
             .clipShape(boundary)
             .overlay {
                 boundary
-                    .stroke(LinearGradient(colors:[.clear,.white.opacity(0.055),color.ink.opacity(0.18)],startPoint:.top,endPoint:.bottom),lineWidth:0.65)
-                    .opacity(island.expanded && island.options.style != Style.oled.rawValue ? 1:0).allowsHitTesting(false)
+                    .stroke(LinearGradient(colors:[.clear,.white.opacity(0.055),color.ink.opacity(0.26)],startPoint:.top,endPoint:UnitPoint(x:0.5,y:island.height/500)),lineWidth:0.75)
+                    .animation(island.feedback,value:color)
+                    .opacity(island.expanded && ![Style.oled.rawValue,Style.minimal.rawValue].contains(island.options.style) ? 1:0).allowsHitTesting(false)
             }
             // The shell itself always has a real size and full opacity, even
             // when the compact player is tucked behind the physical camera.
@@ -231,7 +247,7 @@ struct TrackTitle:View {
             Color.clear.frame(width:74,height:74)
             VStack(alignment:.leading,spacing:2) {
                 RollingTitle(title:song.title).id(song.id)
-                Text(song.artist).font(.system(size:13,weight:.regular)).lineLimit(1).foregroundStyle(.white.opacity(0.74))
+                Text(song.artist).font(Finish.secondary).lineLimit(1).foregroundStyle(.white.opacity(0.74))
                 Spacer(minLength:0)
             }.frame(maxWidth:.infinity,alignment:.leading)
         }.frame(height:74)

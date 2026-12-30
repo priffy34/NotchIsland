@@ -33,7 +33,7 @@ extension Badge {
         isLive ? L10n.t("Эфир активности macOS") : L10n.t(source)
     }
     var displayCompactText: String {
-        if (isLive && detail.isEmpty) || (id=="code" && detail.hasPrefix("В работе · ")) {return displayDetail}
+        if isLive && detail.isEmpty {return displayDetail}
         return isLive || id.hasPrefix("order.") ? compactText : L10n.t(compactText)
     }
 }

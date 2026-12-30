@@ -1,0 +1,31 @@
+name: Bug report / Ошибка
+description: Report a reproducible problem / Сообщить о воспроизводимой ошибке
+body:
+  - type: input
+    id: version
+    attributes:
+      label: NotchIsland version / Версия приложения
+      placeholder: 2.0.0
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac model and macOS / Модель Mac и macOS
+      placeholder: MacBook Pro M5, macOS 27.3
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Шаги
+      description: Include expected and actual behavior / Укажите ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshot or diagnostic report / Скриншот или отчёт
+      description: Remove personal files, clipboard content, credentials and account details / Скройте личные данные
+    validations:
+      required: false
