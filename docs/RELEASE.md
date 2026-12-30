@@ -65,3 +65,7 @@ Official references: [Apple: Notarizing macOS software before distribution](http
 ## 5. Publication (explicit maintainer approval)
 
 Prepare release notes, tested hardware/macOS matrix, known limitations, archive assets and digest. Verify release tag points to the exact source commit. GitHub publishing/tag pushing, uploading files and notarization submission are manual, separate actions. Do not publish until the maintainer has approved the candidate, metadata, assets and chosen signing status.
+
+## Finder disk image
+
+After packaging the ZIPs, install `dmgbuild==1.6.5` in a Python virtual environment and run `./Scripts/package-dmg.sh`. Mount the verified image, inspect the layout in Finder and test a copy of the app outside the volume. Publish the DMG alongside both ZIPs and the updated SHA256SUMS. The updater still needs the arm64 ZIP.

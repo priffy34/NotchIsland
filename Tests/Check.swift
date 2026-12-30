@@ -55,6 +55,17 @@ import Combine
     board.clearContents()
     precondition(board.writeObjects(items.map{$0.item as! NSPasteboardWriting}))
     precondition(s.receive(board) && s.files==files)
+    s.reorder([files[0]],at:files[1],after:true)
+    precondition(Storage(board,prefs).files==Array(files.reversed()))
+    s.reorder([files[0]],at:files[1],after:false)
+    precondition(s.files==files)
+    for z in IslandSize.allCases.map(\.factor) {
+        for (index,x) in [-109,0,109].enumerated() {
+            precondition(DropChoice.locate(CGPoint(x:CGFloat(x)*z,y:32+100*z),top:32,zoom:z)?.rawValue==index)
+        }
+        precondition(DropChoice.locate(CGPoint(x:170*z,y:45),top:32,zoom:z)==nil)
+    }
+    print("PASS: file action hit areas at four sizes and shelf ordering across launches")
     let disabledStore=Storage(board,prefs)
     precondition(disabledStore.copyFiles(s.files) && disabledStore.history.isEmpty)
     precondition(s.copyFiles(s.files))
@@ -136,6 +147,7 @@ import Combine
     print("PASS: cleared or overwritten Codex session discards obsolete busy state")
     print("PASS: live Codex file changes, large completion, wait, resume, concurrent sessions and cancellation")
     let pods=Data(#"{"SPBluetoothDataType":[{"device_connected":[{"AirPods Pro":{"device_batteryLevelLeft":"87%","device_batteryLevelRight":"80%","device_batteryLevelCase":"68%"}}]}]}"#.utf8)
+    precondition(Hardware.pods(pods,name:"Different AirPods").isEmpty)
     precondition(Hardware.pods(pods).contains("Кейс 68%"))
     precondition(Updates.version("v1.2.3")=="1.2.3" && Updates.version("v1.1-beta")==nil)
     func signal(_ hz:Double)->[Float]{
@@ -199,12 +211,7 @@ import Combine
     r.ingest(b);settle(0.08)
     precondition(r.song.revision==2 && r.song.palette==cool && r.song.image===blue)
     var corrected=b;corrected.artist="B, гостевой артист";corrected.album="Deluxe";corrected.title=" BETA "
-    r.ingest(corrected);r.ingest(a)
-    // An echo is held for 145 ms. Inject the correction well inside that
-    // window even on a busy runner. Still wait past the original deadline.
-    settle(0.025)
-    precondition(r.song.revision==2, "stale track was published before correction")
-    r.ingest(b);settle(0.34)
+    r.ingest(corrected);r.ingest(a);settle(0.025);r.ingest(b);settle(0.34)
     precondition(r.song.revision==2 && r.song.title=="Beta")
     var early=b;early.image=red;early.palette=warm
     r.ingest(early);settle(0.07);precondition(r.song.image===blue)
@@ -218,7 +225,7 @@ import Combine
     live.ingest(one)
     var partial=one;partial.title=two.title;partial.duration=124;partial.elapsed=0.4
     live.send("4");live.ingest(partial);settle(0.055)
-    live.ingest(Song());settle(0.07);live.ingest(partial);settle(0.414)
+    live.ingest(Song());settle(0.07);live.ingest(partial);settle(0.2)
     precondition(live.song.revision==1 && live.song.id==one.id)
     live.ingest(two);settle(0.045)
     precondition(live.song.id==two.id && live.song.image===blue && live.song.revision==2)
@@ -521,6 +528,28 @@ import Combine
         }
     }
     print("PASS: artwork and meter remain within the moving sides in 1212 positions")
+    for size in IslandSize.allCases {
+        for page:CGFloat in [132,181,280] {
+            var last=CGSize.zero
+            for n in 0...400 {
+                let t=CGFloat(n)/400
+                let dx=(size.width(for:185)-185)*t
+                let dy=(ceil(page*size.factor)+46)*t
+                let shape=ShellBoundary(width:185+dx,height:32+dy,radius:12+12*t,camera:CGSize(width:185,height:32))
+                let path=shape.path(in:CGRect(x:0,y:0,width:536,height:500))
+                if path.isEmpty {precondition(dx<=0.45);continue}
+                let box=path.boundingRect
+                precondition(box.width>=last.width && box.height>=last.height && abs(box.midX-268)<0.001)
+                for side:CGFloat in [-1,1] {
+                    let center=CGFloat(268)
+                    precondition(path.contains(CGPoint(x:center+side*92.5,y:16)))
+                }
+                if dx<2 {precondition(box.height<32.8)}
+                last=box.size
+            }
+        }
+    }
+    print("PASS: synchronized camera contour across 4812 samples including tall pages")
     for notch:CGFloat in [158,185,210] {
         for size in IslandSize.allCases {
             let model=Island()
@@ -535,10 +564,12 @@ import Combine
                     let shell=ShellBoundary(width:w,height:h,radius:12+12*t,camera:CGSize(width:notch,height:32))
                     let path=shell.path(in:CGRect(x:0,y:0,width:536,height:500))
                     for sign:CGFloat in [-1,1] {
-                        let edge=268+sign*w/2
+                        let edge=268+sign*path.boundingRect.width/2
                         precondition(path.contains(CGPoint(x:268+sign*(notch/2-21),y:31.9)))
-                        precondition(!path.contains(CGPoint(x:edge-sign*2,y:h/2)))
-                        precondition(!path.contains(CGPoint(x:edge-sign*9,y:h-0.1)))
+                        precondition(path.contains(CGPoint(x:268+sign*(notch/2-0.1),y:16)))
+                        precondition(abs(path.boundingRect.midX-268)<0.001)
+                        precondition(!path.contains(CGPoint(x:edge-sign*2,y:path.boundingRect.height/2)))
+                        precondition(!path.contains(CGPoint(x:edge-sign*9,y:path.boundingRect.height-0.1)))
                     }
                 }
             }

@@ -2,20 +2,29 @@ import SwiftUI
 
 struct RollingTitle:View {
     let title:String
+    private static let titleFont:NSFont = {
+        let base=NSFont.systemFont(ofSize:16,weight:.semibold)
+        return base.fontDescriptor.withDesign(.rounded).flatMap{NSFont(descriptor:$0,size:16)} ?? base
+    }()
     @Environment(\.accessibilityReduceMotion) var reduced
     @LocalState private var offset:CGFloat=0
     var body:some View {
         GeometryReader { geo in
-            let font=NSFont.systemFont(ofSize:16,weight:.semibold)
-            let overflow=ceil((title as NSString).size(withAttributes:[.font:font]).width)-geo.size.width
+            let overflow=ceil((title as NSString).size(withAttributes:[.font:Self.titleFont]).width)-geo.size.width
             let travel=overflow>1 && !reduced ? overflow+3:0
-            Text(title).font(.system(size:16,weight:.semibold)).lineLimit(1)
+            Text(title).font(Finish.heading).lineLimit(1)
                 .fixedSize(horizontal:travel>0,vertical:true)
                 .offset(x:offset).frame(width:geo.size.width,alignment:.leading).clipped()
-                .help(title).task(id:travel) {
+                .mask {
+                    if travel>0 {
+                        LinearGradient(stops:[.init(color:offset<0 ? .clear:.white,location:0),.init(color:.white,location:0.055),.init(color:.white,location:0.945),.init(color:offset<0 ? .white:.clear,location:1)],startPoint:.leading,endPoint:.trailing)
+                            .padding(.horizontal,-1)
+
+                    }else{Rectangle()}
+                }.help(title).task(id:travel) {
                     offset=0
                     guard travel>0 else{return}
-                    let duration=Double(travel)/32
+                    let duration=max(0.65,Double(travel)/30)
                     while !Task.isCancelled {
                         do {try await Task.sleep(for:.seconds(1.65))} catch{return}
                         withAnimation(.linear(duration:duration)){offset=offset==0 ? -travel:0}
@@ -55,7 +64,7 @@ struct PlayerTools:View {
         }
     }
     var body:some View {
-        let liked=music.liked == true
+        let liked=music.liked == true,reduce=island.reduced
         HStack(spacing:6){
             if island.adjustingVolume {
                 GeometryReader{r in
@@ -64,7 +73,7 @@ struct PlayerTools:View {
                         .gesture(DragGesture(minimumDistance:0).onChanged{v in
                             dragging=true;adjust(v.location.x/max(1,r.size.width))
                         }.onEnded{_ in dragging=false;if !hover {reveal(false)}})
-                }.frame(width:46,height:28).accessibilityElement().accessibilityLabel(L10n.t("Громкость системы"))
+                }.frame(width:46,height:28).transition(.opacity).accessibilityElement().accessibilityLabel(L10n.t("Громкость системы"))
                     .accessibilityValue("\(Int(level*100))%")
                     .accessibilityAdjustableAction{d in adjust(level+(d == .increment ? 0.05:-0.05))}
             }
@@ -73,11 +82,14 @@ struct PlayerTools:View {
             Symbol(name:liked ? "heart.fill":"heart",
                    hint:liked ? L10n.t("Убрать из «Мне нравится»"):L10n.t("Мне нравится"),
                    size:14,box:29,active:liked){music.refreshLike(toggle:true)}
+                .keyframeAnimator(initialValue:CGFloat(1),trigger:music.heartPulse){view,k in
+                    view.scaleEffect(reduce ? 1:k)
+                } keyframes:{_ in CubicKeyframe(1.19,duration:0.09);SpringKeyframe(1,duration:0.26,spring:.snappy)}
                 .accessibilityIdentifier("player.favorite")
                 .transaction{$0.animation=nil}
             ZStack {
                 if island.adjustingVolume {
-                    Image(systemName:level==0 ? "speaker.slash.fill":"speaker.wave.2.fill").font(.system(size:11))
+                    Image(systemName:level==0 ? "speaker.slash.fill":"speaker.wave.2.fill").font(.system(size:11)).transition(.opacity)
                 }
             }.frame(width:24,height:28).contentShape(Rectangle())
                 .onHover{if $0 {reveal(true)}}

@@ -4,19 +4,21 @@
 
 **Yandex Music, a file shelf and clipboard history at your MacBook's camera notch.**
 
-[Русский](README.md) · [Download for Apple Silicon](https://github.com/priffy34/NotchIsland/releases/latest/download/NotchIsland-arm64.zip) · [Releases](https://github.com/priffy34/NotchIsland/releases) · [Report a bug](https://github.com/priffy34/NotchIsland/issues)
+[Русский](README.md) · [Download for Mac · DMG](https://github.com/priffy34/NotchIsland/releases/latest/download/NotchIsland-arm64.dmg) · [Releases](https://github.com/priffy34/NotchIsland/releases) · [Report a bug](https://github.com/priffy34/NotchIsland/issues)
 
-<img src="docs/images/player.png" width="500" alt="Music player, album artwork, timeline and current lyric">
+<img src="Previews/player35.png" width="500" alt="Music player, album artwork, timeline and current lyric">
 
 Apple Silicon · MacBook with a notch · macOS 15.4+ · SwiftUI and AppKit · [MIT](LICENSE)
 
 </div>
 
-## New in 1.5.0
+## Install
 
-The heart beside the equalizer now works with the Yandex Music queue open. The player waits briefly for missing track details during rapid skips and keeps its rounded corners until the panel closes.
+Open the [DMG](https://github.com/priffy34/NotchIsland/releases/latest/download/NotchIsland-arm64.dmg), drag NotchIsland to Applications and eject the disk. Launch from Applications. The capsule in the menu bar reopens the quick tour. This build is not notarized by Apple and Gatekeeper may block it.
 
-[Compare the previous and current shapes](docs/images/contour.png)
+## New in 1.6.0
+
+Drag a file to the notch to choose Shelf, AirDrop or Format. Conversion saves a copy. Rearrange files on the shelf and click an activity to switch cards.
 
 ## Compatibility
 
@@ -28,12 +30,12 @@ The heart beside the equalizer now works with the Yandex Music queue open. The p
 
 ## Installation
 
-1. Download `NotchIsland-arm64.zip` from the official [releases](https://github.com/priffy34/NotchIsland/releases) page.
-2. Download the corresponding `SHA256SUMS`. In Terminal, run `shasum -a 256 NotchIsland-arm64.zip` in your download directory and compare the result with its entry in that file. Do not run an archive whose digest does not match.
-3. Extract the ZIP, move **NotchIsland.app** to Applications, then launch it. Look for its icon in the menu bar and hover over the camera notch.
+1. Download `NotchIsland-arm64.dmg` from the official [releases](https://github.com/priffy34/NotchIsland/releases) page.
+2. Download the corresponding `SHA256SUMS`. In Terminal, run `shasum -a 256 NotchIsland-arm64.dmg` in your download directory and compare the result with its entry in that file. Do not run an archive whose digest does not match.
+3. Open the DMG, move **NotchIsland.app** to Applications, then launch it. Look for its icon in the menu bar and hover over the camera notch.
 4. Start playing a track in the desktop Yandex Music app. Music and the shelf are available by default. Turn on optional modules only as needed.
 
-The current ZIP packaging uses **ad hoc signing**, not Apple Developer ID notarization. A download may therefore be blocked by Gatekeeper. See [Apple's guidance](https://support.apple.com/en-us/102445) for understanding security warnings, or build locally from the reviewed source as described below. Keep macOS security protections enabled. A matching checksum detects corrupted downloads but does not confer Apple notarization or establish publisher identity.
+The current DMG packaging uses **ad hoc signing**, not Apple Developer ID notarization. A download may therefore be blocked by Gatekeeper. See [Apple's guidance](https://support.apple.com/en-us/102445) for understanding security warnings, or build locally from the reviewed source as described below. Keep macOS security protections enabled. A matching checksum detects corrupted downloads but does not confer Apple notarization or establish publisher identity.
 
 ## What you can do
 

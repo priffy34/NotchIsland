@@ -22,19 +22,37 @@ final class Surface:NSView {
     override func mouseExited(with event:NSEvent){owner?.evaluate()}
     override func draggingEntered(_ sender:NSDraggingInfo)->NSDragOperation {
         guard let owner,owner.options[.shelf],!owner.exporting,sender.draggingPasteboard.availableType(from:[.fileURL]) != nil else {return []}
-        guard owner.expanded || owner.overCamera(owner.panel.convertPoint(toScreen:sender.draggingLocation)) else {return []}
-        owner.dragging=true;owner.open(.shelf,via:.drag);return .copy
+        let location=owner.panel.convertPoint(toScreen:sender.draggingLocation)
+        guard owner.expanded ? owner.inside(location,margin:0) : owner.overCamera(location) else {return []}
+        withAnimation(owner.feedback){owner.dragging=true};owner.open(.shelf,via:.drag)
+        return draggingUpdated(sender)
     }
     override func draggingUpdated(_ sender:NSDraggingInfo)->NSDragOperation {
-        if owner?.dragging == true {return .copy}
+        if let owner,owner.dragging {
+            let p=convert(sender.draggingLocation,from:nil)
+            let choice=p.y<owner.top && abs(p.x-bounds.midX)<=owner.fullWidth/2 ? DropChoice.shelf :
+                DropChoice.locate(CGPoint(x:p.x-bounds.midX,y:p.y),top:owner.top,zoom:owner.zoom)
+            if owner.destination != choice {owner.destination=choice}
+            return choice == nil ? []:.copy
+        }
         return draggingEntered(sender)
     }
-    override func draggingExited(_ sender:NSDraggingInfo?){owner?.dragging=false;owner?.autoClose()}
-    override func prepareForDragOperation(_ sender:NSDraggingInfo)->Bool {owner?.dragging == true && sender.draggingPasteboard.availableType(from:[.fileURL]) != nil}
+    override func draggingExited(_ sender:NSDraggingInfo?){
+        guard let owner,owner.dragging else{return}
+        withAnimation(owner.feedback){owner.dragging=false}
+        owner.autoClose()
+    }
+    override func prepareForDragOperation(_ sender:NSDraggingInfo)->Bool {
+        guard owner?.dragging==true,draggingUpdated(sender) == .copy else{draggingExited(sender);return false}
+        return true
+    }
+    override func draggingEnded(_ sender:NSDraggingInfo) {draggingExited(sender)}
     override func performDragOperation(_ sender:NSDraggingInfo)->Bool {
         guard let owner,!owner.exporting else {return false}
-        defer {owner.dragging=false;owner.autoClose()}
-        guard owner.store.receive(sender.draggingPasteboard) else {return false}
+        defer {withAnimation(owner.feedback){owner.dragging=false};owner.autoClose()}
+        guard owner.dragging,owner.expanded,owner.section == .shelf,draggingUpdated(sender) == .copy,let choice=owner.destination,
+              let urls=sender.draggingPasteboard.readObjects(forClasses:[NSURL.self],options:[.urlReadingFileURLsOnly:true]) as? [URL],!urls.isEmpty else{return false}
+        owner.fileAction(choice,urls)
         owner.open(.shelf,via:.drag);return true
     }
 }
@@ -86,6 +104,10 @@ final class Island:ObservableObject {
     @Published var lyrics=false
     @Published var pinned=false
     @Published var dragging=false
+    @Published var destination:DropChoice? = .shelf
+    @Published var converting=false
+    @Published var sortTarget:URL?
+    @Published var sortAfter=false
     @Published var notice:String?
     @Published var notch:CGFloat=185
     @Published var top:CGFloat=32
@@ -93,7 +115,8 @@ final class Island:ObservableObject {
     @Published var reduced=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
         didSet {if oldValue != reduced {services.syncAudioIfNeeded()}}
     }
-    var exporting=false,choosing=false,ignoreEnter=false
+    @Published var exporting=false
+    var choosing=false,ignoreEnter=false
     private(set) var scrubbing=false
     func beginScrub(){
         scrubbing=true;pending?.cancel();pending=nil;routeMouse(pointer())
@@ -126,7 +149,7 @@ final class Island:ObservableObject {
     }
     var compactWidth:CGFloat {
         if parked {return notch}
-        if let hud {return hud.id=="level" ? notch+108:max(326,notch+110)}
+        if hud != nil {return max(326,notch+110)}
         if compactActivity?.isLive==true {return notch+138}
         return notch+(compactActivity != nil && !music.showsCompactPlayer ? 110:77)
     }
@@ -142,10 +165,10 @@ final class Island:ObservableObject {
     }
     var opening=Opening.hover
     var motion:Animation {
-        reduced ? .easeOut(duration:0.12) : .spring(duration:options.duration*opening.factor,bounce:opening == .drag ? 0:options.bounce)
+        reduced ? .easeOut(duration:0.12) : .spring(duration:options.duration*opening.factor,bounce:opening == .drag ? 0:options.bounce,blendDuration:0.08)
     }
     var closingMotion:Animation {
-        reduced ? .easeOut(duration:0.12) : .spring(duration:options.duration,bounce:0)
+        reduced ? .easeOut(duration:0.12) : .spring(duration:options.duration,bounce:min(0.035,options.bounce),blendDuration:0.08)
     }
     private let pointer:()->NSPoint
     var pressedButtons:()->Int = {NSEvent.pressedMouseButtons}
@@ -205,9 +228,17 @@ final class Island:ObservableObject {
         if panel.frame != box {panel.setFrame(box,display:false)}
         host.frame=NSRect(x:0,y:0,width:536,height:500)
     }
+    func nearDrop(_ p:NSPoint)->Bool {
+        guard let screen else{return false}
+        let f=screen.frame
+        return abs(p.x-f.midX)<fullWidth/2 && p.y<=f.maxY && p.y>=f.maxY-top-66
+    }
     func routeMouse(_ p:NSPoint) {
         shortcuts.enableEscape(expanded && !choosing && (scrubbing || inside(p,margin:0) || panel.isKeyWindow || opening == .shortcut && pinned))
-        let active=dragging || exporting || scrubbing || (expanded ? inside(p,margin:0):overCamera(p))
+        // Open the drag destination before Finder crosses the cutout.
+        // Ordinary hover still uses only the physical camera bounds.
+        let approaching = options[.shelf] && pressedButtons() & 1 != 0 && nearDrop(p)
+        let active=dragging || exporting || scrubbing || approaching || (expanded ? inside(p,margin:0):overCamera(p))
         if panel.ignoresMouseEvents==active {panel.ignoresMouseEvents = !active}
     }
     func transition(closing:Bool=false,_ changes:()->Void) {
@@ -215,7 +246,7 @@ final class Island:ObservableObject {
         animateDisplay(settle)
         let wasOpen=expanded
         let changingTab=expanded && !closing
-        let curve=changingTab && !reduced ? Animation.smooth(duration:options.duration*0.86):motion
+        let curve=changingTab ? feedback:motion
         withAnimation(closing ? closingMotion:curve){
             if !wasOpen && !closing {contentMounted=true}
             changes()
@@ -314,7 +345,7 @@ final class Island:ObservableObject {
         let hot=overCamera(p)
         // Far-away pointer movement cannot affect a closed, click-through
         // island; leave menu registration and AppKit properties untouched.
-        if !expanded,!hot,panel.ignoresMouseEvents,hoverWork==nil,!ignoreEnter,!dragging,!scrubbing {return}
+        if !expanded,!hot,!nearDrop(p),panel.ignoresMouseEvents,hoverWork==nil,!ignoreEnter,!dragging,!scrubbing {return}
         routeMouse(p)
         if !hot {ignoreEnter=false}
         if !hot || !hover || pressedButtons() != 0 {
@@ -369,7 +400,7 @@ final class Island:ObservableObject {
         pending?.cancel();pending=nil;guard expanded else{return}
         ignoreEnter=manual && overCamera(pointer())
         if panel.isKeyWindow {panel.resignKey()}
-        focusSearch=false;scrubbing=false
+        focusSearch=false;scrubbing=false;dragging=false
         transition(closing:true) {expanded=false;adjustingVolume=false;pinned=false;notice=nil;queueOpen=false}
     }
     func autoClose(){

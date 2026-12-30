@@ -21,12 +21,22 @@ struct Palette:Equatable {
         return (max(a,b)+0.05)/(min(a,b)+0.05)
     }
     // Preserve the cover hue but lift dark/saturated accents on the dark panel.
+    // Bound the contrast cache to the currently rendered accent. Cover
+    // sampling can run in parallel with the display's animation callbacks.
+    private static let accentLock=NSLock()
+    private static var accent:(Double,Double,NSColor)?
     var ns:NSColor {
+        if let hit=Self.accentLock.withLock({Self.accent}),hit.0==hue,hit.1==saturation {return hit.2}
+        let result=resolvedAccent()
+        Self.accentLock.withLock {Self.accent=(hue,saturation,result)}
+        return result
+    }
+    private func resolvedAccent()->NSColor {
         let background=NSColor(srgbRed:0.16,green:0.16,blue:0.16,alpha:1)
         let base=raw
         for i in 0...20 {
             let color=base.blended(withFraction:Double(i)/20,of:.white) ?? .white
-            if Self.contrast(color,against:background)>=4.5{return color.usingColorSpace(.sRGB) ?? .white}
+            if Self.contrast(color,against:background)>=5.4{return color.usingColorSpace(.sRGB) ?? .white}
         }
         return .white
     }
