@@ -69,3 +69,7 @@ Prepare release notes, tested hardware/macOS matrix, known limitations, archive 
 ## Finder disk image
 
 After packaging the ZIPs, install `dmgbuild==1.6.5` in a Python virtual environment and run `./Scripts/package-dmg.sh`. Mount the verified image, inspect the layout in Finder and test a copy of the app outside the volume. Publish the DMG alongside both ZIPs and the updated SHA256SUMS. The updater still needs the arm64 ZIP.
+
+## Repository gallery / Витрина проекта
+
+`Scripts/render-previews.sh` renders the actual app views with fictional artwork, track metadata, file names and clipboard entries on a supported MacBook. It does not record the desktop. Review screenshots before committing them. The vector hero, download buttons and installer illustration live in `docs/images/v2/`. The public README is intentionally concise; the longer Russian and English user guides retain detailed settings, permissions and troubleshooting.
