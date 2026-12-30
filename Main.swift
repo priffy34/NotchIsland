@@ -32,12 +32,12 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSMenuDelegate {
         let pressure=DispatchSource.makeMemoryPressureSource(eventMask:[.warning,.critical],queue:.main)
         pressure.setEventHandler{[weak self] in self?.island.music.trimTransientCaches()}
         pressure.activate();memoryPressure=pressure
-        let first = !UserDefaults.standard.bool(forKey:"seenModules")
+        let first = !UserDefaults.standard.bool(forKey:"seenTour16")
         let showKeySetup=island.options[.keys] && !UserDefaults.standard.bool(forKey:"seenKeySetup")
-        if CommandLine.arguments.contains("--settings") || !UserDefaults.standard.bool(forKey:"seenModules") || showKeySetup {
+        if CommandLine.arguments.contains("--settings") || first || showKeySetup {
             UserDefaults.standard.set(true,forKey:"seenKeySetup")
             UserDefaults.standard.set(true,forKey:"seenModules")
-            DispatchQueue.main.async{if first && !CommandLine.arguments.contains("--settings"){self.guide()}else{self.preferences()}}
+            DispatchQueue.main.async{if first && !CommandLine.arguments.contains("--settings"){UserDefaults.standard.set(true,forKey:"seenTour16");self.guide()}else{self.preferences()}}
         }
         status=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         status.button?.image=NSImage(systemSymbolName:"capsule.tophalf.filled",accessibilityDescription:"NotchIsland") ?? NSImage(systemSymbolName:"capsule.fill",accessibilityDescription:"NotchIsland")
