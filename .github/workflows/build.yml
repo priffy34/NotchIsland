@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: macos-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     name: Apple Silicon / ${{ matrix.os }}
@@ -60,7 +64,11 @@ jobs:
           ./Scripts/package-release.sh
           version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
           cd "dist/$version"
-          /usr/bin/lipo -verify_arch arm64 NotchIsland.app/Contents/MacOS/Ostrov
-          /usr/bin/lipo -verify_arch arm64 NotchIsland.app/Contents/Resources/Bridge.dylib
+          # Older Xcode lipo treats a path following -verify_arch as another architecture.
+          # Check the architecture list instead; this also rejects unintended universal builds.
+          for binary in NotchIsland.app/Contents/MacOS/Ostrov NotchIsland.app/Contents/Resources/Bridge.dylib; do
+            archs=$(/usr/bin/lipo "$binary" -archs)
+            [[ "$archs" == arm64 ]] || { echo "Unexpected architectures in $binary: $archs" >&2; exit 1; }
+          done
           /usr/bin/shasum -a 256 -c SHA256SUMS
           # Packaging and signature verification do not imply Apple notarization.

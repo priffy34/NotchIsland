@@ -22,8 +22,8 @@ unzip -tq NotchIsland-arm64.zip
 unzip -tq NotchIsland-source.zip
 shasum -a 256 -c SHA256SUMS
 codesign --verify --deep --strict NotchIsland.app
-lipo -verify_arch arm64 NotchIsland.app/Contents/MacOS/Ostrov
-lipo -verify_arch arm64 NotchIsland.app/Contents/Resources/Bridge.dylib
+lipo NotchIsland.app/Contents/MacOS/Ostrov -verify_arch arm64
+lipo NotchIsland.app/Contents/Resources/Bridge.dylib -verify_arch arm64
 ```
 
 - [ ] Run the checked-in GitHub Actions workflow on the candidate commit. It uses read-only repository permissions, no signing secrets, no release creation and no file publication. Pinning a macOS image family rather than a specific SDK helps avoid unavailable Xcode versions; the workflow explicitly checks the installed SDK against the minimum. The automated test suite runs notched-display assertions only when a physical/appropriate screen is available. CI is not a substitute for the live checks below.
