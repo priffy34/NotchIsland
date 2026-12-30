@@ -77,7 +77,8 @@ import AppKit
         i.destination=choice;wait(0.5);shot("drop"+String(choice.rawValue))
     }
     i.dragging=false
-    let previewFiles=["corners36.png","player35.png","volume35.png"].map{URL(fileURLWithPath:"Previews/"+$0)}
+    // Finder publishes absolute file URLs; relative NSURLs silently produce an empty pasteboard on macOS.
+    let previewFiles=["corners36.png","player35.png","volume35.png"].map{URL(fileURLWithPath:"Previews/"+$0).absoluteURL}
     i.store.files=previewFiles
     wait(0.9);shot("dropShelf")
     i.exporting=true;wait(0.15)
@@ -92,8 +93,10 @@ import AppKit
     let drag=LocalDrag()
     drag.draggingDestinationWindow=i.panel
     defer {drag.draggingPasteboard.releaseGlobally()}
-    let png=ProcessInfo.processInfo.environment["ISLAND_TEST_PNG"].map{URL(fileURLWithPath:$0)} ?? previewFiles[0]
+    let png=ProcessInfo.processInfo.environment["ISLAND_TEST_PNG"].map{URL(fileURLWithPath:$0).absoluteURL} ?? previewFiles[0]
+    precondition(FileManager.default.isReadableFile(atPath:png.path),"Missing drag test fixture")
     precondition(drag.draggingPasteboard.writeObjects([png as NSURL]))
+    precondition(drag.draggingPasteboard.availableType(from:[.fileURL]) != nil,"Test pasteboard must contain a Finder-style file URL")
     i.surface.owner=i
     i.store.files=[]
     i.music.song=Song()
